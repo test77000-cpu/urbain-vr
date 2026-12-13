@@ -66,7 +66,7 @@ li{margin:4px 0}
     <p class="small">Augmentez l'écart des yeux ou l'angle de vue si les objets semblent trop petits ou bougent quand vous tournez la tête. « Vue stéréo » dans l'aperçu permet de tester ces réglages.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 7 · mains et pistolet</p>
+  <p class="small" id="ver">Version 8 · mains et pistolet modélisés dans Blender</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1025,6 +1025,7 @@ const hands = { L: makeHandRig(), R: makeHandRig() };
 
 // pistolet (repère : canon vers -z, haut +y, origine en haut de la poignée)
 const gun = new THREE.Group(); gun.visible = false; scene.add(gun);
+let gunProc; // pistolet simple, remplacé par le modèle Blender une fois chargé
 {
   const S0 = [], gp = (geo, c, m) => S0.push(vtx(geo, c, m));
   gp(UB, 0x2c2f33, L(0, .024, -.075, 0, 0, 0, .026, .032, .19));            // culasse
@@ -1036,7 +1037,7 @@ const gun = new THREE.Group(); gun.visible = false; scene.add(gun);
   gp(UB, 0x3a3d40, L(0, -.022, -.045, .25, 0, 0, .006, .022, .006));       // détente
   gp(UB, 0x111111, L(0, .044, -.162, 0, 0, 0, .004, .008, .006)); gp(UB, 0x111111, L(0, .044, .005, 0, 0, 0, .018, .008, .006)); // organes de visée
   gp(new THREE.CylinderGeometry(.0065, .0065, .006, 12).rotateX(Math.PI / 2), 0x050505, L(0, .022, -.171)); // bouche du canon
-  gun.add(new THREE.Mesh(mergeGeometries(S0), new THREE.MeshLambertMaterial({ vertexColors: true, envMap: envT, reflectivity: .18, combine: THREE.MixOperation })));
+  gun.add(gunProc = new THREE.Mesh(mergeGeometries(S0), new THREE.MeshLambertMaterial({ vertexColors: true, envMap: envT, reflectivity: .18, combine: THREE.MixOperation })));
 }
 const MUZZLE = new V3(0, .022, -.175);
 // faisceau laser de visée et flamme de bouche
@@ -1048,14 +1049,14 @@ const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashT, blending:
 flash.position.copy(MUZZLE).add(new V3(0, 0, -.03)); flash.visible = false; gun.add(flash);
 const spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashT, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); spark.visible = false; scene.add(spark);
 // place le pistolet dans la main droite : canon dans l'axe poignet → articulations, haut = auriculaire → index
-const _f = new V3(), _k = new V3(), _x = new V3(), _b = new THREE.Matrix4();
+const _f = new V3(), _k = new V3(), _x = new V3(), _b = new THREE.Matrix4(), GRIP = { k: .012, x: -.024, f: .02 }; // crosse dans la paume
 function gunInHand(P) {
   _k.subVectors(P[5], P[17]).normalize();
   _f.subVectors(P[9], P[0]); _f.addScaledVector(_k, -_f.dot(_k)).normalize();
   _x.crossVectors(_k, _f.clone().negate()).normalize();
   _b.makeBasis(_x, _k, _f.clone().negate());
   gun.quaternion.setFromRotationMatrix(_b);
-  gun.position.addVectors(P[5], P[9]).multiplyScalar(.5).addScaledVector(_k, .012).addScaledVector(_x, -.004);
+  gun.position.addVectors(P[5], P[9]).multiplyScalar(.5).addScaledVector(_k, GRIP.k).addScaledVector(_x, GRIP.x).addScaledVector(_f, GRIP.f);
 }
 // main droite « au repos » (aperçu à l'écran, ou téléphone sans accès caméra) : points dans le repère de la tête
 const REST = [[0, -.055, .075], [-.005, -.035, .04], [-.03, -.01, .02], [-.04, .01, -.005], [-.04, .02, -.03],
@@ -1063,8 +1064,65 @@ const REST = [[0, -.055, .075], [-.005, -.035, .04], [-.03, -.01, .02], [-.04, .
   [.01, .003, -.035], [-.012, .003, -.06], [-.035, .0, -.045], [-.036, -.002, -.02],
   [.01, -.018, -.03], [-.01, -.018, -.052], [-.032, -.02, -.04], [-.033, -.021, -.018],
   [.008, -.037, -.02], [-.006, -.038, -.038], [-.024, -.04, -.03], [-.026, -.041, -.012]].map(p => new V3(...p));
-const REST_OFF = new V3(.17, -.19, -.38);
+{ // légère rotation pour voir le dos de la main et le canon pointé vers l'avant
+  const c = REST.reduce((a, v) => a.add(v), new V3()).multiplyScalar(1 / 21);
+  REST.forEach(v => v.sub(c).applyAxisAngle(new V3(0, 1, 0), .25).applyAxisAngle(new V3(1, 0, 0), .25).add(c));
+}
+const REST_OFF = new V3(.12, -.15, -.36);
 function restHand(headMatrix) { REST.forEach((p, i) => hands.R.P[i].copy(p).add(REST_OFF).applyMatrix4(headMatrix)); }
+
+// modèles Blender (blender/mains_pistolet.py) : mains à squelette (un os par segment entre deux points MediaPipe) + pistolet détaillé
+const HANDS_GLB = 'mains_pistolet_v1.glb';
+const _fa = new V3(), _fb = new V3(), _fc = new V3(), _fm = new THREE.Matrix4(), _fw = new THREE.Matrix4(), _fl = new THREE.Matrix4(), _fp = new V3(), _fs = new V3(), _fq = new THREE.Quaternion();
+function boneRef(P, thumb, out) {  // vecteur de roulis : ligne des jointures (doigts) ou normale de la paume (pouce)
+  if (!thumb) return out.subVectors(P[5], P[17]);
+  return out.crossVectors(_fa.subVectors(P[5], P[0]), _fb.subVectors(P[17], P[0]));
+}
+function frameM(P, a, b, thumb, out) {
+  const y = _fc.subVectors(P[b], P[a]).normalize(), r = boneRef(P, thumb, _fp);
+  const x = r.addScaledVector(y, -r.dot(y)).normalize(), z = _fs.crossVectors(x, y);
+  return out.makeBasis(x, y, z);
+}
+function setupHandModel(arm) {
+  const lm = arm.userData.reperes, R = Array.from({ length: 21 }, (_, i) => new V3(lm[3 * i], lm[3 * i + 1], lm[3 * i + 2]));
+  arm.position.set(0, 0, 0); arm.rotation.set(0, 0, 0); arm.scale.setScalar(1); arm.updateMatrixWorld(true);
+  const bones = [];
+  arm.traverse(o => {
+    if (o.isSkinnedMesh) { o.frustumCulled = false; for (const m of [].concat(o.material)) { m.envMap = envT; m.envMapIntensity = .5; } }
+    if (!o.isBone) return;
+    const [a, b] = o.name.split('_').slice(1).map(Number), thumb = a >= 1 && a <= 3;
+    const restQ = o.getWorldQuaternion(new THREE.Quaternion());
+    const FrT = frameM(R, a, b, thumb, new THREE.Matrix4()).transpose();
+    bones.push({ o, a, b, thumb, restQ, FrT, local: o.position.clone(), root: !o.parent.isBone });
+  });
+  return { arm, bones, len: R[0].distanceTo(R[9]) };
+}
+function driveHand(m, P) {
+  const s = P[0].distanceTo(P[9]) / m.len;
+  m.arm.updateMatrixWorld();
+  for (const B of m.bones) {
+    const o = B.o, par = o.parent;
+    _fq.setFromRotationMatrix(frameM(P, B.a, B.b, B.thumb, _fm).multiply(B.FrT)).multiply(B.restQ);
+    if (B.root) _fp.copy(P[0]); else _fp.copy(B.local).applyMatrix4(par.matrixWorld);
+    _fw.compose(_fp, _fq, _fs.setScalar(s));
+    _fl.copy(par.matrixWorld).invert().multiply(_fw).decompose(o.position, o.quaternion, o.scale);
+    o.matrix.compose(o.position, o.quaternion, o.scale); o.matrixWorld.multiplyMatrices(par.matrixWorld, o.matrix);
+  }
+}
+new GLTFLoader().load(HANDS_GLB, g => {
+  const find = p => { let r = null; g.scene.traverse(o => { if (!r && o.name.startsWith(p)) r = o; }); return r; };
+  for (const [k, n] of [['R', 'squelette_D'], ['L', 'squelette_G']]) {
+    const arm = find(n); if (!arm || !arm.userData.reperes) return;
+    const rig = hands[k]; rig.g.add(arm); rig.model = setupHandModel(arm);
+    for (const c of [rig.joints, rig.bones, rig.palm]) c.visible = false;
+  }
+  const p = find('pistolet');
+  if (p) {
+    p.position.set(0, 0, 0); p.rotation.set(0, 0, 0);
+    p.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { m.envMap = envT; m.envMapIntensity = .9; } });
+    gun.add(p); gunProc.visible = false; laser.position.set(0, -.0232, -.153);
+  }
+}, undefined, e => console.warn('Modèles des mains indisponibles :', e));
 
 // tir : flamme, recul, son, impact sur les façades
 let kick = 0, flashT0 = -1, sparkT0 = -1, actx = null;
@@ -1110,6 +1168,7 @@ function updateGun(now, dt) {
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 let landmarker = null, mpLoading = null, camBinding = null, lastDet = 0;
+const MP_FLIP = true; // image non inversée : l'étiquette « Left » de MediaPipe désigne la main droite
 function loadHands() {
   return mpLoading = mpLoading || (async () => {
     const { FilesetResolver, HandLandmarker } = await import(MP + '/vision_bundle.mjs');
@@ -1158,9 +1217,12 @@ function trackHands(frame, pose, now) {
   _pj.fromArray(view.projectionMatrix); _vw.fromArray(view.transform.matrix);
   let res; try { res = landmarker.detectForVideo(grabCamera(gl, tex), now); } catch (e) { return; }
   const found = (res.landmarks || []).map((lm, i) => ({ lm, wl: res.worldLandmarks[i] }));
-  // main droite = la plus à droite de l'image (vue à la première personne)
+  // deux mains : la plus à droite de l'image est la droite (vue à la première personne, bras non croisés).
+  // une seule main : on suit l'étiquette « gauche / droite » de MediaPipe, inversée car l'image de la caméra arrière n'est pas en miroir.
+  const hd = res.handedness || res.handednesses || [];
+  found.forEach((f, i) => { const c = (hd[i] || [])[0]; f.lab = c ? ((c.categoryName === 'Left') === MP_FLIP ? 'R' : 'L') : (f.lm[0].x > .5 ? 'R' : 'L'); });
   found.sort((a, b) => a.lm[0].x - b.lm[0].x);
-  const sides = found.length === 2 ? ['L', 'R'] : found.length === 1 ? [found[0].lm[0].x > .42 ? 'R' : 'L'] : [];
+  const sides = found.length === 2 ? ['L', 'R'] : found.length === 1 ? [found[0].lab] : [];
   sides.forEach((side, i) => {
     const { lm, wl } = found[i], e = _pj.elements;
     // distance de la main : taille apparente de la paume comparée à sa taille réelle (mètres)
@@ -1181,7 +1243,7 @@ function trackHands(frame, pose, now) {
 let handMode = 'rest'; // 'camera' : mains vues par la caméra ; 'rest' : main droite et pistolet en position fixe
 function updateHands(now, headMatrix) {
   if (handMode === 'rest') { restHand(headMatrix); hands.R.seen = now; hands.R.init = true; }
-  for (const k of ['L', 'R']) { const r = hands[k]; r.g.visible = now - r.seen < 250; if (r.g.visible) drawHand(r); else r.init = false; }
+  for (const k of ['L', 'R']) { const r = hands[k]; r.g.visible = now - r.seen < 250; if (!r.g.visible) r.init = false; else if (r.model) driveHand(r.model, r.P); else drawHand(r); }
   gun.visible = hands.R.g.visible;
   if (gun.visible) gunInHand(hands.R.P);
 }
@@ -1343,7 +1405,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals }, dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {

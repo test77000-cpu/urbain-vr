@@ -20,3 +20,17 @@ Le baking final (4096 px, 128 échantillons) prend environ 20 minutes sur 4 cœu
 puis réduite à 2048 px. Les noms de matériaux du .glb doivent correspondre à ceux de la page : refaites l'export et le baking,
 avec un nouveau numéro de version, à chaque changement de la géométrie proche. Si les fichiers ne
 correspondent pas, la page l'indique dans la console et garde l'éclairage en temps réel.
+
+## Mains et pistolet
+
+`mains_pistolet.py` modélise les deux mains et le pistolet, puis les exporte dans `mains_pistolet_v1.glb` :
+
+- **Mains** : le maillage est fait de métaballes, puis allégé. Les ongles et la manche de veste sont modélisés à part. L'occlusion ambiante est calculée par Cycles et stockée dans les couleurs de sommets.
+- **Squelette** : il compte 16 os. Chaque os relie deux des 21 points suivis par MediaPipe (`os_a_b`), et le jeu oriente chaque os d'après les points vus par la caméra.
+- **Pistolet** : il est fait de biseaux et de découpes booléennes (stries, fenêtre d'éjection, rail). Il porte des points de visée blancs et un module laser.
+
+```
+python mains_pistolet.py ../mains_pistolet_v1.glb
+```
+
+Après une modification, changez le numéro dans le nom du fichier (et `HANDS_GLB` dans `index.html`), sinon le cache du téléphone garde l'ancien modèle.
