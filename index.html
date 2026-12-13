@@ -66,7 +66,7 @@ li{margin:4px 0}
     <p class="small">Augmentez l'écart des yeux ou l'angle de vue si les objets semblent trop petits ou bougent quand vous tournez la tête. « Vue stéréo » dans l'aperçu permet de tester ces réglages.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 3 · avec ruelles</p>
+  <p class="small" id="ver">Version 4 · objets détaillés</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -78,6 +78,7 @@ li{margin:4px 0}
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 {
 const $ = s => document.querySelector(s);
 const V3 = THREE.Vector3;
@@ -311,6 +312,171 @@ function flat(x0, x1, z0, z1, y, ts, down = false) {
 // panneau vertical (enseigne, vitre) : centre, largeur, hauteur, orientation de la normale (angle autour de y)
 function panel(mat, x, y, z, w, h, ry) { obj(new THREE.PlaneGeometry(w, h), mat, x, y, z, 1, 1, 1, 0, ry, 0); }
 
+/* ---------- Objets détaillés : voitures, arbres, mobilier ---------- */
+// reflets : petit panorama (ciel + silhouettes d'immeubles) pour la peinture, les vitres et le chrome
+const envT = tex(512, 256, g => {
+  const gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, '#3f78c4'); gr.addColorStop(.46, '#d3e0ea'); gr.addColorStop(.5, '#8b8680'); gr.addColorStop(1, '#4d4b48');
+  g.fillStyle = gr; g.fillRect(0, 0, 512, 256);
+  for (let x = 0; x < 512; x += 6 + rnd() * 16) { const h = 10 + rnd() * 42; g.fillStyle = `rgb(${120 + rnd() * 90 | 0},${105 + rnd() * 80 | 0},${95 + rnd() * 70 | 0})`; g.fillRect(x, 128 - h, 8 + rnd() * 24, h); }
+}, false);
+envT.mapping = THREE.EquirectangularReflectionMapping;
+const shinyC = new Map();
+const shiny = (color, r) => { const k = color + ':' + r; if (!shinyC.has(k)) shinyC.set(k, new THREE.MeshLambertMaterial({ color, envMap: envT, reflectivity: r, combine: THREE.MixOperation })); return shinyC.get(k); };
+const M4 = () => new THREE.Matrix4();
+const L = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => M4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new V3(sx, sy, sz));
+const part = (geo, mat, base, local) => { const g = geo.clone(); g.applyMatrix4(local ? base.clone().multiply(local) : base); add(g, mat); };
+const ironM = lam(0x23302b), woodB = lam(0x8b5a33);
+
+// --- voitures : carrosserie profilée et biseautée, vitrage, jantes, optiques ---
+const tireM = lam(0x1b1b1c), rimM = shiny(0x9aa1a8, .5), carGlass = shiny(0x18222b, .55), trimM = lam(0x1f2123), plateM = lam(0xf0f0ea);
+const headLM = lam(0xfff8e4, { emissive: 0x6a6450 }), tailM = lam(0xb3141a, { emissive: 0x400606 });
+const CAR_TYPES = {
+  citadine: { L: 3.9, W: 1.72, wx: 1.25, body: [[1.95, .32], [1.98, .62], ['q', 1.96, .8, 1.55, .87], [.6, .98], [-1.8, 1.0], ['q', -1.97, .98, -1.97, .8], [-1.97, .35]], cab: [[.62, .97], [-.08, 1.4], [-1.42, 1.42], [-1.88, 1.0]], pillar: -.6 },
+  berline: { L: 4.5, W: 1.78, wx: 1.42, body: [[2.25, .32], [2.28, .62], ['q', 2.25, .79, 1.8, .85], [.9, .97], [-1.75, 1.0], ['q', -2.24, .98, -2.25, .82], [-2.25, .36]], cab: [[.92, .96], [.05, 1.38], [-1.0, 1.4], [-1.78, .99]], pillar: -.42 },
+};
+const carGeo = {};
+for (const [k, t] of Object.entries(CAR_TYPES)) {
+  const sh = new THREE.Shape(); sh.moveTo(...t.body[0]);
+  for (const p of t.body.slice(1)) p[0] === 'q' ? sh.quadraticCurveTo(p[1], p[2], p[3], p[4]) : sh.lineTo(p[0], p[1]);
+  sh.lineTo(-t.wx - .38, .32); sh.absarc(-t.wx, .34, .38, Math.PI, 0, true);
+  sh.lineTo(t.wx - .38, .32); sh.absarc(t.wx, .34, .38, Math.PI, 0, true); sh.lineTo(...t.body[0]);
+  const ext = (s, d, b) => { const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 3, curveSegments: 12 }); g.translate(0, 0, -d / 2); return g; };
+  const cab = new THREE.Shape(t.cab.map(p => new THREE.Vector2(...p)));
+  const [a, b] = [t.cab[1], t.cab[2]];
+  const roof = new THREE.Shape([new THREE.Vector2(a[0] - .12, a[1] - .02), new THREE.Vector2(b[0] + .1, b[1] - .02), new THREE.Vector2(b[0] + .1, b[1] + .025), new THREE.Vector2(a[0] - .12, a[1] + .025)]);
+  carGeo[k] = { body: ext(sh, t.W - .1, .05), cab: ext(cab, t.W - .3, .04), roof: ext(roof, t.W - .26, .03) };
+}
+const tireG = new THREE.CylinderGeometry(.34, .34, .21, 22).rotateX(Math.PI / 2), rimG = new THREE.CylinderGeometry(.21, .21, .225, 14).rotateX(Math.PI / 2), hubG = new THREE.CylinderGeometry(.06, .06, .24, 8).rotateX(Math.PI / 2);
+function car(x, z, ry, color, type = 'citadine') {
+  const t = CAR_TYPES[type], G = carGeo[type], B = L(x, 0, z, 0, ry, 0), paint = shiny(color, .22), hw = t.W / 2, hl = t.L / 2;
+  part(G.body, paint, B); part(G.cab, carGlass, B); part(G.roof, paint, B);
+  part(UB, paint, B, L(t.pillar, 1.2, 0, 0, 0, 0, .1, .42, t.W - .17));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const w = L(sx * t.wx, .34, sz * (hw - .13)); part(tireG, tireM, B, w); part(rimG, rimM, B, w); part(hubG, trimM, B, w);
+  }
+  for (const s of [-1, 1]) {
+    part(UB, trimM, B, L(s * (hl + .03), .42, 0, 0, 0, 0, .12, .17, t.W - .04));                 // pare-chocs
+    part(UB, plateM, B, L(s * (hl + .1), .46, 0, 0, 0, 0, .02, .11, .5));                          // plaques
+    for (const sz of [-1, 1]) part(UB, s > 0 ? headLM : tailM, B, L(s * (hl - .01), s > 0 ? .7 : .78, sz * (hw - .27), 0, 0, 0, .08, .11, .3));
+    part(UB, paint, B, L(t.cab[0][0] - .2, 1.02, s * (hw + .07), 0, 0, 0, .14, .1, .1));            // rétroviseurs
+  }
+  part(UB, trimM, B, L(hl + .01, .6, 0, 0, 0, 0, .04, .12, .7));                                    // calandre
+  for (const dx of [t.pillar, t.cab[0][0] - .05]) part(UB, trimM, B, L(dx, .7, 0, 0, 0, 0, .012, .5, t.W + .012)); // portières
+  for (const dx of [t.pillar - .25, t.pillar + .55]) part(UB, rimM, B, L(dx, .9, 0, 0, 0, 0, .14, .03, t.W + .02));               // poignées
+  const ex = Math.abs(hl * Math.cos(ry)) + Math.abs(hw * Math.sin(ry)), ez = Math.abs(hl * Math.sin(ry)) + Math.abs(hw * Math.cos(ry));
+  if (Math.abs(x) < H && Math.abs(z) < H) solid(x - ex, x + ex, z - ez, z + ez, 1.45);
+}
+
+// --- arbres : tronc évasé, branches, houppier en plusieurs touffes irrégulières ---
+const blobs = [0, 1, 2, 3].map(k => {
+  const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const n = 1 + .17 * Math.sin(x * 4.1 + k * 1.7) * Math.cos(y * 3.7 - k) + .1 * Math.sin(z * 5.3 + y * 2.1 + k * 2.3);
+    p.setXYZ(i, x * n, y * n * .82, z * n);
+  }
+  g.computeVertexNormals(); return g;
+});
+const barkM = lam(0x6b5240), leafMs = [lam(0x3d7440), lam(0x4f8a46), lam(0x5f9a4c)];
+const grateT = tex(256, 256, g => {
+  g.fillStyle = '#2a2b2c'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#121212'; g.lineWidth = 7;
+  for (let r = 30; r < 128; r += 20) { g.beginPath(); g.arc(128, 128, r, 0, 7); g.stroke(); }
+  for (let a = 0; a < 6.28; a += .52) { g.beginPath(); g.moveTo(128 + Math.cos(a) * 30, 128 + Math.sin(a) * 30); g.lineTo(128 + Math.cos(a) * 128, 128 + Math.sin(a) * 128); g.stroke(); }
+  g.fillStyle = '#4a3b2e'; g.beginPath(); g.arc(128, 128, 22, 0, 7); g.fill();
+}, false);
+const grateM = tmat(grateT, { polygonOffset: true, polygonOffsetFactor: -3 });
+const trunkG = new THREE.CylinderGeometry(.1, .17, 1, 10), flareG = new THREE.CylinderGeometry(.18, .27, .3, 10), branchG = new THREE.CylinderGeometry(.04, .08, 1, 7);
+function tree(x, z, s = .9 + rnd() * .25) {
+  const B = L(x, 0, z, 0, rnd() * 6, 0, s, s, s);
+  part(trunkG, barkM, B, L(0, 1.4, 0, 0, 0, 0, 1, 2.8, 1)); part(flareG, barkM, B, L(0, .15, 0));
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.57 + rnd() * .6, tilt = .55 + rnd() * .3, len = 1.1 + rnd() * .4, dx = Math.sin(tilt) * Math.cos(a), dy = Math.cos(tilt), dz = -Math.sin(tilt) * Math.sin(a);
+    part(branchG, barkM, B, M4().makeTranslation(dx * len / 2, 2.4 + dy * len / 2, dz * len / 2).multiply(M4().makeRotationY(a)).multiply(M4().makeRotationZ(-tilt)).multiply(M4().makeScale(1, len, 1)));
+  }
+  part(blobs[0], pick(leafMs), B, L(0, 4.25, 0, 0, rnd() * 6, 0, 1.0, 1.0, 1.0));
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.05 + rnd() * .4, r = .7 + rnd() * .25, sc = .7 + rnd() * .35;
+    part(pick(blobs), pick(leafMs), B, L(Math.cos(a) * r, 3.45 + rnd() * .5, Math.sin(a) * r, 0, rnd() * 6, 0, sc, sc, sc));
+  }
+  { const g = flat(x - .6, x + .6, z - .6, z + .6, .015, 1.2), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) - (x - .6) / 1.2, u.getY(i) + (z + .6) / 1.2); add(g, grateM); }
+  if (Math.abs(x) < H && Math.abs(z) < H) solid(x - .18, x + .18, z - .18, z + .18);
+}
+
+// --- lampadaires de style ancien : fût tourné, crosse courbée, lanterne ---
+const lampGlow = lam(0xfff2cc, { emissive: 0xffe2a0, emissiveIntensity: .6 });
+const poleG = new THREE.LatheGeometry([[.17, 0], [.17, .08], [.12, .14], [.11, .55], [.075, .66], [.06, 3.9], [.08, 3.98], [.05, 4.05]].map(p => new THREE.Vector2(...p)), 14);
+const armG = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new V3(0, 3.92, 0), new V3(.1, 4.5, 0), new V3(.8, 4.42, 0)), 14, .035, 7);
+const capG = new THREE.ConeGeometry(.21, .17, 4).rotateY(Math.PI / 4), lantG = new THREE.CylinderGeometry(.14, .1, .3, 4).rotateY(Math.PI / 4), botG = new THREE.ConeGeometry(.07, .1, 4).rotateX(Math.PI).rotateY(Math.PI / 4), finG = new THREE.SphereGeometry(.04, 8, 6);
+function lantern(B, x, y, z, s = 1) {
+  part(UB, ironM, B, L(x, y + .27 * s, z, 0, 0, 0, .02, .16 * s, .02));
+  part(capG, ironM, B, L(x, y + .12 * s, z, 0, 0, 0, s, s, s)); part(finG, ironM, B, L(x, y + .23 * s, z, 0, 0, 0, s, s, s));
+  part(lantG, lampGlow, B, L(x, y - .1 * s, z, 0, 0, 0, s, s, s)); part(botG, ironM, B, L(x, y - .3 * s, z, 0, 0, 0, s, s, s));
+}
+function lamp(x, z, ax, az) {
+  const B = L(x, 0, z, 0, Math.atan2(-az, ax), 0);
+  part(poleG, ironM, B); part(armG, ironM, B); lantern(B, .8, 3.95, 0);
+  if (Math.abs(x) < H && Math.abs(z) < H) solid(x - .15, x + .15, z - .15, z + .15);
+}
+const wallLamp = (x, z, nx, nz) => {
+  const B = L(x, 0, z, 0, Math.atan2(-nz, nx), 0);
+  part(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new V3(0, 3.15, 0), new V3(.15, 3.35, 0), new V3(.4, 3.3, 0)), 8, .02, 5), ironM, B);
+  part(UB, ironM, B, L(.01, 3.15, 0, 0, 0, 0, .03, .18, .12)); lantern(B, .4, 2.98, 0, .7);
+};
+
+// --- banc à lattes sur piètement en fonte ---
+function bench(x, z, ry) {
+  const B = L(x, 0, z, 0, ry, 0);
+  for (const dz of [-.17, -.06, .05, .16]) part(UB, woodB, B, L(0, .45, dz, 0, 0, 0, 1.8, .035, .09));
+  for (const [dy, dz] of [[.6, -.24], [.72, -.265], [.84, -.29]]) part(UB, woodB, B, L(0, dy, dz, -.2, 0, 0, 1.8, .085, .03));
+  for (const sx of [-.78, .78]) {
+    part(UB, ironM, B, L(sx, .22, .17, 0, 0, 0, .05, .44, .05)); part(UB, ironM, B, L(sx, .47, -.23, -.14, 0, 0, .05, .95, .05));
+    part(UB, ironM, B, L(sx, .42, -.02, 0, 0, 0, .05, .04, .44)); part(UB, ironM, B, L(sx, .66, -.03, 0, 0, 0, .05, .04, .42));
+    part(UB, ironM, B, L(sx, .55, .17, 0, 0, 0, .04, .22, .04));
+  }
+}
+// --- corbeille de rue sur poteau ---
+const binOpen = new THREE.CylinderGeometry(.2, .17, .48, 18, 1, true), rimG2 = new THREE.TorusGeometry(.2, .015, 6, 22).rotateX(Math.PI / 2), discG = new THREE.CircleGeometry(.17, 18).rotateX(-Math.PI / 2);
+const binGreen = lam(0x2f5c48, { side: THREE.DoubleSide }), bagM = lam(0x9fb59a);
+function streetBin(x, z) {
+  const B = L(x, 0, z);
+  part(cyl, ironM, B, L(-.24, .5, 0, 0, 0, 0, .035, 1.0, .035));
+  part(binOpen, binGreen, B, L(0, .62, 0)); part(rimG2, ironM, B, L(0, .86, 0)); part(discG, binGreen, B, L(0, .38, 0));
+  part(UB, ironM, B, L(-.21, .7, 0, 0, 0, 0, .06, .04, .04));
+  solid(x - .26, x + .22, z - .22, z + .22, .9);
+}
+// --- poubelle à roulettes (ruelles) ---
+const RBX = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 2, r);
+function wheelieBin(x, z, m, ry = 0) {
+  const B = L(x, 0, z, 0, ry, 0);
+  part(RBX(.58, .92, .66, .05), m, B, L(0, .53, 0)); part(RBX(.64, .06, .74, .025), m, B, L(0, 1.02, -.02, -.04, 0, 0));
+  part(cyl, trimM, B, L(0, .9, -.37, 0, 0, Math.PI / 2, .02, .5, .02));
+  for (const s of [-1, 1]) part(tireG, tireM, B, L(s * .25, .1, -.3, 0, Math.PI / 2, 0, .3, .3, .5));
+  solid(x - .34, x + .34, z - .38, z + .38, 1.1);
+}
+// --- cageots à claire-voie, avec fruits ---
+const fruitS = new THREE.IcosahedronGeometry(.055, 1);
+function crates(x, z) {
+  const B = L(x, 0, z, 0, rnd() * .3 - .15, 0), cr = lam(0xb08a58);
+  for (let k = 0; k < 3; k++) {
+    const y0 = k * .33, C = B.clone().multiply(L(rnd() * .04, y0, rnd() * .04, 0, rnd() * .2 - .1, 0));
+    part(UB, cr, C, L(0, .015, 0, 0, 0, 0, .58, .03, .43));
+    for (const y of [.07, .2]) for (const s of [-1, 1]) { part(UB, cr, C, L(0, y, s * .2, 0, 0, 0, .58, .07, .02)); part(UB, cr, C, L(s * .28, y, 0, 0, 0, 0, .02, .07, .43)); }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) part(UB, cr, C, L(sx * .27, .15, sz * .19, 0, 0, 0, .035, .3, .035));
+    if (k === 2) for (let i = 0; i < 18; i++) part(fruitS, lam(pick(['#d8452c', '#e98c2a', '#88b04b', '#f2d33d'])), C, L(-.22 + (i % 6) * .088, .09 + rnd() * .03, -.12 + Math.floor(i / 6) * .12));
+  }
+  solid(x - .32, x + .32, z - .25, z + .25, 1.0);
+}
+// --- pot en terre cuite avec arbuste ---
+const potG = new THREE.LatheGeometry([[.001, 0], [.15, 0], [.17, .04], [.22, .42], [.255, .44], [.255, .5], [.2, .5], [.2, .46]].map(p => new THREE.Vector2(...p)), 16);
+const soilG = new THREE.CircleGeometry(.2, 14).rotateX(-Math.PI / 2);
+function pot(x, z) {
+  const B = L(x, 0, z, 0, rnd() * 6, 0);
+  part(potG, lam(0xb5643c), B); part(soilG, lam(0x3b2c22), B, L(0, .46, 0));
+  part(pick(blobs), pick(leafMs), B, L(0, .82, 0, 0, 0, 0, .36, .42, .36)); part(pick(blobs), pick(leafMs), B, L(.12, .7, .05, 0, 1, 0, .25, .25, .25));
+  solid(x - .25, x + .25, z - .25, z + .25, 1);
+}
+
 /* ---------- Sol, rues, trottoirs ---------- */
 const RD = 2.5, SW = 4.5, FAR = 110;
 addF(-FAR, FAR, -FAR, FAR, 0, 2, tmat(sidewalkT));
@@ -398,12 +564,8 @@ add(flat(AL[0], AL[1], SW, 6.6, GH + 6, 4), roofM);
 blk(AL[0], AL[1], GH + 6, GH + 6.4, SW - .22, 6.6, STYLES[2].cor);
 blk(AL[0], AL[1], GH - .14, GH + .1, SW - .08, SW + .2, STYLES[2].cor);
 const alleyD = { pipe: lam(0x5d6166), bin: lam(0x2f5c48), binY: lam(0xc9a23a), crate: lam(0xa07a4c), pot: lam(0xb5643c), plant: lam(0x4f8a46, { flatShading: true }) };
-const wallLamp = (x, z, nx, nz) => { blk(x - .05 + nx * .15, x + .05 + nx * .15, 3.05, 3.1, z - .05 + nz * .15, z + .05 + nz * .15, poleM0); obj(UB, lampM0, x + nx * .3, 2.95, z + nz * .3, .22, .26, .22); };
-const poleM0 = lam(0x2b3a33), lampM0 = lam(0xfff2cc, { emissive: 0xffe6a8, emissiveIntensity: .5 });
-const bin = (x, z, m) => { blk(x - .3, x + .3, 0, 1.05, z - .3, z + .3, m); blk(x - .32, x + .32, 1.05, 1.12, z - .32, z + .32, dark0); solid(x - .3, x + .3, z - .3, z + .3, 1.1); };
+const bin = (x, z, m) => wheelieBin(x, z, m);
 const dark0 = lam(0x2a2d30);
-const crates = (x, z) => { blk(x - .3, x + .3, 0, .4, z - .25, z + .25, alleyD.crate); blk(x - .28, x + .28, .4, .8, z - .23, z + .23, alleyD.crate); blk(x - .3, x + .3, .8, 1.2, z - .25, z + .25, alleyD.crate); solid(x - .3, x + .3, z - .25, z + .25, 1.2); };
-const pot = (x, z) => { obj(cyl, alleyD.pot, x, .25, z, .22, .5, .22); obj(ico, alleyD.plant, x, .75, z, .4, .45, .4, 0, rnd() * 3, 0); solid(x - .22, x + .22, z - .22, z + .22, 1); };
 // ruelle ouest (z entre 7,4 et 9,6)
 wallLamp(-7.2, AL[0], 0, 1); wallLamp(-10.8, AL[1], 0, -1);
 obj(cyl, alleyD.pipe, -8.2, 4.8, AL[1] - .06, .05, 9.6, .05); obj(cyl, alleyD.pipe, -11.3, 4.8, AL[0] + .06, .05, 9.6, .05);
@@ -525,56 +687,25 @@ panel(tmat(signTex('Merci de votre visite !', '#f2b33d', '#1f4a3a', 1024, 160, '
 panel(tmat(signTex('Ouvert 8h – 21h', '#ffffff', '#1f4a3a', 512, 128, 'bold 52px Georgia, serif')), SH.x0 - .045, 1.5, -12.25, .45, .12, -Math.PI / 2);
 
 /* ---------- Mobilier urbain ---------- */
-const poleM = lam(0x2b3a33), lampM = lam(0xfff2cc, { emissive: 0xffe6a8, emissiveIntensity: .4 });
-function lamp(x, z, ax, az) {
-  obj(cyl, poleM, x, 2.2, z, .07, 4.4, .07); obj(cyl, poleM, x, .2, z, .14, .4, .14);
-  obj(UB, poleM, x + ax * .4, 4.35, z + az * .4, Math.abs(ax) * .8 + .06, .06, Math.abs(az) * .8 + .06);
-  obj(UB, lampM, x + ax * .8, 4.25, z + az * .8, .35, .14, .35);
-  if (Math.abs(x) < H && Math.abs(z) < H) solid(x - .12, x + .12, z - .12, z + .12);
-}
 for (const [x, z, ax, az] of [[-2.85, 7, 1, 0], [2.85, -11.5, -1, 0], [8.5, -2.85, 0, 1], [-9, 2.85, 0, -1], [2.85, 11.8, -1, 0], [-2.85, -22, 1, 0], [2.85, 24, -1, 0], [24, 2.85, 0, -1], [-26, -2.85, 0, 1]]) lamp(x, z, ax, az);
-const trunk = lam(0x5a4130), leaf = lam(0x3f7a45, { flatShading: true }), leaf2 = lam(0x58934f, { flatShading: true }), grate = lam(0x3a3a3a);
-function tree(x, z) {
-  obj(cyl, trunk, x, 1.4, z, .13, 2.8, .13);
-  obj(ico, leaf, x, 3.4, z, 1.5, 1.3, 1.5, 0, rnd() * 3, 0); obj(ico, leaf2, x + .5, 3.0, z - .3, .9, .8, .9, rnd(), rnd() * 3, 0);
-  blk(x - .55, x + .55, 0, .02, z - .55, z + .55, grate);
-  if (Math.abs(x) < H && Math.abs(z) < H) solid(x - .18, x + .18, z - .18, z + .18);
-}
 for (const [x, z] of [[-3.6, -11.2], [3.6, 7.5], [-3.6, 11.8], [11.2, 3.6], [-6.8, -3.6], [-11.5, 3.6], [3.6, -15], [-3.6, 17], [16, -3.6], [-17, 3.6]]) tree(x, z);
-// banc, poubelles, potelets
-const benchM = lam(0x7b5434);
-blk(-4.15, -3.75, .42, .47, 4.9, 6.7, benchM); blk(-4.25, -4.18, .47, .9, 4.9, 6.7, benchM);
-for (const z of [5.0, 6.6]) blk(-4.2, -3.75, 0, .42, z - .04, z + .04, dark);
-solid(-4.25, -3.75, 4.9, 6.7, .9);
-for (const [x, z] of [[-3.0, 8], [3.0, -10.2], [9.5, -3.0]]) { obj(cyl, lam(0x2f5c48), x, .45, z, .22, .9, .22); solid(x - .22, x + .22, z - .22, z + .22, .9); }
-// voitures garées
-const wheelG = new THREE.CylinderGeometry(.33, .33, .22, 16); wheelG.rotateX(Math.PI / 2);
-function car(x, z, ry, color) {
-  const m = lam(color), c = Math.cos(ry), s = Math.sin(ry);
-  const P = (lx, ly, lz) => [x + lx * c + lz * s, ly, z - lx * s + lz * c];
-  obj(UB, m, ...P(0, .62, 0), 4.2, .62, 1.78, 0, ry, 0);
-  obj(UB, m, ...P(-.25, 1.15, 0), 2.2, .5, 1.6, 0, ry, 0);
-  obj(UB, lam(0x1c2730), ...P(-.25, 1.15, 0), 2.24, .38, 1.62, 0, ry, 0);
-  for (const [lx, lz] of [[1.35, .85], [1.35, -.85], [-1.35, .85], [-1.35, -.85]]) obj(wheelG, lam(0x161616), ...P(lx, .33, lz), 1, 1, 1, 0, ry, 0);
-  obj(UB, lam(0xfff4d0, { emissive: 0x665a40 }), ...P(2.1, .7, .6), .03, .14, .3, 0, ry, 0);
-  obj(UB, lam(0xfff4d0, { emissive: 0x665a40 }), ...P(2.1, .7, -.6), .03, .14, .3, 0, ry, 0);
-  const ex = Math.abs(2.1 * c) + Math.abs(.9 * s), ez = Math.abs(2.1 * s) + Math.abs(.9 * c);
-  if (Math.abs(x) < H && Math.abs(z) < H) solid(x - ex, x + ex, z - ez, z + ez, 1.4);
-}
-car(-1.45, -8.5, Math.PI / 2, 0xb8322a); car(8.8, 1.45, 0, 0x3a7bd5); car(-1.45, -20, Math.PI / 2, 0xe8e4da); car(20, -1.45, Math.PI, 0x2f2f33); car(1.45, 22, -Math.PI / 2, 0xf2b33d);
+bench(-4.0, 5.8, Math.PI / 2); solid(-4.3, -3.7, 4.9, 6.7, .9);
+for (const [x, z] of [[-3.0, 8], [3.0, -10.2], [9.5, -3.0]]) streetBin(x, z);
+car(-1.45, -8.5, Math.PI / 2, 0xb8322a); car(8.8, 1.45, 0, 0x3a7bd5, 'berline'); car(-1.45, -20, Math.PI / 2, 0xe8e4da, 'berline'); car(20, -1.45, Math.PI, 0x2f2f33); car(1.45, 22, -Math.PI / 2, 0xf2b33d);
 
 /* ---------- Fusion, objets dynamiques ---------- */
 const nearGroup = new THREE.Group(); world.add(nearGroup);
 for (const [P, grp] of [[parts, world], [nearParts, nearGroup]]) for (const [mat, list] of P) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.matrixAutoUpdate = false; grp.add(m); }
 parts.clear(); nearParts.clear();
-// Éclairage précalculé dans Blender (ombres, occlusion, rebonds) : ville.glb + ville_lumiere.jpg à côté de la page.
+// Éclairage précalculé dans Blender (ombres, occlusion, rebonds) : ville_<BAKE>.glb + ville_lumiere_<BAKE>.jpg à côté de la page.
+const BAKE = 'v4'; // à changer à chaque nouveau baking (fichiers ville_<BAKE>.glb / ville_lumiere_<BAKE>.jpg)
 const LM_K = 2; // la texture d'éclairage est stockée à 1/LM_K pour ne pas saturer
 const nearMats = new Map(nearGroup.children.map(m => [m.material.name, m.material]));
 let baked = false;
-Promise.all([new GLTFLoader().loadAsync('ville.glb'), new THREE.TextureLoader().loadAsync('ville_lumiere.jpg')]).then(([gl, lm]) => {
+Promise.all([new GLTFLoader().loadAsync(`ville_${BAKE}.glb`), new THREE.TextureLoader().loadAsync(`ville_lumiere_${BAKE}.jpg`)]).then(([gl, lm]) => {
   lm.flipY = false; lm.colorSpace = THREE.SRGBColorSpace; lm.channel = 1; lm.anisotropy = maxAniso;
   const meshes = []; gl.scene.traverse(o => { if (o.isMesh) meshes.push(o); });
-  if (!meshes.length || meshes.some(o => !nearMats.has(o.material.name))) throw new Error('ville.glb ne correspond pas à cette version');
+  if (new Set(meshes.map(o => o.material.name)).size !== nearMats.size || meshes.some(o => !nearMats.has(o.material.name))) throw new Error('ville.glb ne correspond pas à cette version');
   const cache = new Map();
   for (const o of meshes) {
     const src = nearMats.get(o.material.name);
@@ -583,6 +714,7 @@ Promise.all([new GLTFLoader().loadAsync('ville.glb'), new THREE.TextureLoader().
       cache.set(src, new THREE.MeshBasicMaterial({
         name: src.name, map: src.map, color: emi ? src.color.clone().lerp(src.emissive, .5) : src.color,
         lightMap: raw ? null : lm, lightMapIntensity: Math.PI * LM_K,
+        envMap: src.envMap || null, reflectivity: src.reflectivity ?? 1, combine: src.combine ?? THREE.MultiplyOperation,
         transparent: src.transparent, opacity: src.opacity, side: src.side, depthWrite: src.depthWrite,
         polygonOffset: src.polygonOffset, polygonOffsetFactor: src.polygonOffsetFactor,
       }));
