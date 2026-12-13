@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 24 · arme dès qu'un objet est à moins de 50 cm</p>
+  <p class="small" id="ver">Version 25 · l'arme reste quand on bouge la tête</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1223,7 +1223,7 @@ function trackDepth(frame, pose, now) {
   if (near >= 3) hands.R.camSeen = now;   // au moins 3 points sur 63 à moins de 50 cm
 }
 function trackHands(frame, pose, now) {
-  if (!landmarker || now - lastDet < (now - hands.R.camSeen < 1500 ? 500 : 200)) return;
+  if (!landmarker || now - lastDet < (now - hands.R.camSeen < 3000 ? 500 : 200)) return;
   const view = pose.views[0]; if (!view || !view.camera) return;
   const session = renderer.xr.getSession(), gl = renderer.getContext();
   camBinding = renderer.xr.getBinding() || camBinding || new XRWebGLBinding(session, gl);
@@ -1267,7 +1267,7 @@ function drawArm(A, P, headMatrix) {
 function updateHands(now, headMatrix) {
   const R = hands.R, Lh = hands.L;
   // mains vues par la caméra (ou pas de caméra) : les deux mains fixes tiennent l'arme à bout de bras, canon vers l'avant
-  const on = handMode === 'rest' || now - R.camSeen < 1500; // reste affichée 1,5 s après la dernière main vue
+  const on = handMode === 'rest' || now - R.camSeen < 3000; // reste affichée 3 s après le dernier bras vu
   R.g.visible = Lh.g.visible = gun.visible = on;
   if (!on) { arms.forEach(A => A.g.visible = false); return; }
   restHand(headMatrix); showHand(R); gunInHand(R.P); gun.updateMatrixWorld();
@@ -1461,6 +1461,7 @@ $('#pv').addEventListener('click', () => {
 // --- VR (WebXR, session « immersive-ar » pour le suivi 6DoF par la caméra) ---
 let needCal = false, lastSel = 0, lost = false;
 const headM = new THREE.Matrix4(), _hp = new V3(), _rz = new THREE.Matrix4();
+let headSpeed = 0; // vitesse de rotation de la tête (rad/s), lissée
 const smoothP = new V3(), smoothQ = new THREE.Quaternion(), _rq = new THREE.Quaternion(), _rs = new V3(); let smoothOk = false, rotOk = false;
 let roll = 0; // rotation de l'image (0, ±90°, 180°) pour garder la scène horizontale
 function calibrate(m) {
@@ -1525,6 +1526,7 @@ function xrFrame(frame, dt) {
     if (!rotOk || needCal) { smoothQ.copy(_rq); rotOk = true; }
     else {
       const ang = smoothQ.angleTo(_rq), speed = ang / Math.max(dt, 1e-3);
+      headSpeed += (speed - headSpeed) * Math.min(1, dt * 8);
       const tc = .07 * Math.max(0, 1 - speed / 1.2);                   // jusqu'à 70 ms de lissage au repos, aucun quand on tourne la tête
       if (ang > .35) smoothQ.copy(_rq); else smoothQ.slerp(_rq, tc > 0 ? 1 - Math.exp(-dt / tc) : 1);
     }
@@ -1536,7 +1538,11 @@ function xrFrame(frame, dt) {
   headMap.setFromMatrixPosition(headM).applyMatrix4(_inv);
   updateWorld(dt);
   const now = performance.now();
-  if (pose && handMode === 'camera') { if (depthOn) trackDepth(frame, pose, now); trackHands(frame, pose, now); }
+  if (pose && handMode === 'camera') {
+    if (depthOn) trackDepth(frame, pose, now); trackHands(frame, pose, now);
+    // tête en mouvement : la caméra voit mal le bras (image floue, profondeur en recalcul), on garde l'arme affichée
+    if (gun.visible && headSpeed > .4) hands.R.camSeen = now;
+  }
   updateUI(headM, dt);
   if (handMode === 'off') { hands.L.g.visible = hands.R.g.visible = gun.visible = false; arms.forEach(A => A.g.visible = false); } else { updateHands(now, headM); updateGun(now, dt); }
   const target = lost ? .85 : insideSolid(headMap) ? .75 : 0;
