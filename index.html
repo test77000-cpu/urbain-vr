@@ -59,15 +59,15 @@ li{margin:4px 0}
       <li>Retirez ou ouvrez le cache avant du casque : <b>la caméra arrière doit voir le sol et les murs</b>, c'est elle qui suit vos pas.</li>
       <li>Placez-vous au milieu d'un des bords de votre zone, face à l'intérieur : c'est le point de départ, au milieu de la rue.</li>
       <li>Touchez « Entrer en VR », tournez le téléphone à l'horizontale, glissez-le dans le casque, restez immobile 2 secondes.</li>
-      <li>Levez les mains devant vous : la caméra les voit et elles apparaissent dans le jeu, avec un pistolet dans la main droite (un laser rouge montre où il vise). Un appui sur l'écran ou le bouton du casque : tirer. Deux appuis rapides : retour au départ. Regardez vers le bas : un panneau permet de régler l'écart des yeux (visez − ou + du regard et appuyez). (Vous pouvez désactiver les mains dans « Réglages du casque ».) Bouton Retour d'Android pour quitter.</li>
+      <li>Levez les mains devant vous : la caméra les voit et elles apparaissent dans le jeu, avec un pistolet dans la main droite (un laser rouge montre où il vise). Un appui sur l'écran ou le bouton du casque : tirer. Deux appuis rapides : retour au départ. Regardez vers le bas : un panneau permet de régler l'écart des lentilles (si vous voyez double, diminuez-le) (visez − ou + du regard et appuyez). (Vous pouvez désactiver les mains dans « Réglages du casque ».) Bouton Retour d'Android pour quitter.</li>
     </ol>
   </details>
   <details><summary>Réglages du casque</summary>
     <div id="sets"></div>
-    <p class="small">Augmentez l'écart des yeux ou l'angle de vue si les objets semblent trop petits ou bougent quand vous tournez la tête. « Vue stéréo » dans l'aperçu permet de tester ces réglages.</p>
+    <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 11 · écart des yeux réglable dans la scène</p>
+  <p class="small" id="ver">Version 12 · stéréo comme vallee-vr</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -87,18 +87,16 @@ const H = 12.5;                       // demi-taille de la zone jouable (25 m)
 const START = { x: 0, z: 10.5 };      // point de départ (au milieu de la rue, regard vers le nord = -z)
 
 /* ---------- Réglages ---------- */
-const DEF = { ipd: 63, fov: 85, k1: 0.22, k2: 0.10, shift: 0, eye: 1.60, hands: true };
+const DEF = { ipd: 62, fov: 85, eye: 1.60, hands: true };
 const SET_DEFS = [
-  ['ipd', 'Écart des yeux', 50, 78, 1, ' mm'],
+  ['ipd', 'Écart des lentilles', 45, 80, 1, ' mm'],
   ['fov', 'Angle de vue vertical', 55, 115, 1, '°'],
-  ['k1', 'Correction des lentilles (k1)', 0, 0.6, 0.01, ''],
-  ['k2', 'Correction des lentilles (k2)', 0, 0.4, 0.01, ''],
-  ['shift', 'Centrage des lentilles', -0.25, 0.25, 0.01, ''],
   ['eye', 'Hauteur de vos yeux', 1.2, 2.0, 0.01, ' m'],
 ];
 let S = { ...DEF };
-try { Object.assign(S, JSON.parse(localStorage.getItem('quartier-vr-set') || '{}')); } catch (e) {}
-const saveSet = () => { try { localStorage.setItem('quartier-vr-set', JSON.stringify(S)); } catch (e) {} };
+// réglages v2 : l'écart règle la position des images sous les lentilles (comme vallee-vr), plus de déformation
+try { const o = JSON.parse(localStorage.getItem('quartier-vr-set2') || '{}'); for (const k in DEF) if (k in o) S[k] = o[k]; } catch (e) {}
+const saveSet = () => { try { localStorage.setItem('quartier-vr-set2', JSON.stringify(S)); } catch (e) {} };
 function drawSets() {
   $('#sets').innerHTML = SET_DEFS.map(([k, l, a, b, st, u]) =>
     `<label class="set"><span>${l}</span><output id="o-${k}">${S[k]}${u}</output><input id="s-${k}" type="range" min="${a}" max="${b}" step="${st}" value="${S[k]}"></label>`).join('') +
@@ -966,18 +964,21 @@ void main(){
 const postScene = new THREE.Scene();
 const postQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post); postQuad.frustumCulled = false; postScene.add(postQuad);
 const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-const _off = new THREE.Matrix4(), _eyeM = new THREE.Matrix4();
+const _off = new THREE.Matrix4(), _eyeM = new THREE.Matrix4(), EYE_SEP = .064; // écart des caméras virtuelles (fixe)
 function renderStereo(headM, W, H2, fade) {
   if (eyeRT.width !== W || eyeRT.height !== H2) eyeRT.setSize(W, H2);
   const ew = Math.floor(W / 2);
   eyeCams.forEach((cam, i) => {
     cam.fov = S.fov; cam.aspect = ew / H2; cam.updateProjectionMatrix();
-    _eyeM.multiplyMatrices(headM, _off.makeTranslation((i ? 1 : -1) * S.ipd / 2000, 0, 0));
+    _eyeM.multiplyMatrices(headM, _off.makeTranslation((i ? 1 : -1) * EYE_SEP / 2, 0, 0));
     _eyeM.decompose(cam.position, cam.quaternion, cam.scale);
     eyeRT.viewport.set(i * ew, 0, ew, H2); eyeRT.scissor.set(i * ew, 0, ew, H2); eyeRT.scissorTest = true;
     renderer.setRenderTarget(eyeRT); renderer.render(scene, cam);
   });
-  post.uniforms.k1.value = S.k1; post.uniforms.k2.value = S.k2; post.uniforms.shift.value = S.shift; post.uniforms.asp.value = ew / H2; post.uniforms.fade.value = fade;
+  // centre de chaque image placé devant chaque lentille : 1 px CSS ≈ 0,159 mm sur Android
+  const scale = W / Math.max(innerWidth, innerHeight), dpx = S.ipd / .159 * scale;
+  const sh = Math.max(-W / 4, Math.min(W / 4, (W / 2 - dpx) / 2));
+  post.uniforms.k1.value = 0; post.uniforms.k2.value = 0; post.uniforms.shift.value = 2 * sh / W; post.uniforms.asp.value = ew / H2; post.uniforms.fade.value = fade;
 }
 
 /* ---------- Logique commune : porte, limites, murs ---------- */
@@ -1298,7 +1299,7 @@ const reticle = new THREE.Mesh(new THREE.RingGeometry(.006, .01, 24), uiMat({ co
 function drawUI() {
   const g = uiCanvas.getContext('2d'), W = 512, Hh = 192;
   g.clearRect(0, 0, W, Hh); g.fillStyle = 'rgba(14,20,28,.88)'; g.beginPath(); g.roundRect(4, 4, W - 8, Hh - 8, 36); g.fill();
-  g.fillStyle = '#9fb3c8'; g.font = '30px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('Écart des yeux', W / 2, 62);
+  g.fillStyle = '#9fb3c8'; g.font = '30px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('Écart des lentilles', W / 2, 62);
   g.fillStyle = '#ffcf5a'; g.font = 'bold 64px system-ui,sans-serif'; g.fillText(S.ipd + ' mm', W / 2, 140);
   uiTex.needsUpdate = true;
 }
@@ -1325,7 +1326,7 @@ function updateUI(headMatrix, dt) {
 function uiTap() {
   if (!ipdUI.visible) return false;
   if (uiHover) {
-    S.ipd = Math.min(78, Math.max(50, S.ipd + uiHover.userData.d)); saveSet(); drawUI();
+    S.ipd = Math.min(80, Math.max(45, S.ipd + uiHover.userData.d)); saveSet(); drawUI();
     const o = $('#o-ipd'), r = $('#s-ipd'); if (o) { o.textContent = S.ipd + ' mm'; r.value = S.ipd; }
   }
   return true; // pas de tir quand on regarde le panneau
