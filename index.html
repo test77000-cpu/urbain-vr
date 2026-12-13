@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quartier VR</title>
-<meta name="claude:search" content="Jeu de réalité virtuelle pour smartphone placé dans un casque : un carrefour urbain de 25 × 25 mètres que l'on parcourt en marchant réellement, la position étant suivie par la caméra du téléphone. Rues, ruelles pavées, trottoirs, passages piétons, trois immeubles à deux étages, une tour de dix étages et une épicerie au rez-de-chaussée dans laquelle on entre. Mode aperçu à l'écran au clavier, à la souris ou au doigt.">
+<meta name="claude:search" content="Jeu de réalité virtuelle pour smartphone placé dans un casque : un carrefour urbain de 25 × 25 mètres que l'on parcourt en marchant réellement, la position étant suivie par la caméra du téléphone. Rues, ruelles pavées, trottoirs, passages piétons, voitures qui circulent et passants animés, trois immeubles à deux étages, une tour de dix étages et une épicerie au rez-de-chaussée dans laquelle on entre. Mode aperçu à l'écran au clavier, à la souris ou au doigt.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;800&display=swap" rel="stylesheet">
 <style>
@@ -47,7 +47,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la ville…</p>
 <main id="menu">
   <h1>Quartier <span>VR</span></h1>
-  <p class="lead">Un carrefour de 25 × 25 m à parcourir à pied, téléphone dans le casque : trois immeubles à deux étages, une tour de dix étages, deux ruelles pavées et une épicerie au rez-de-chaussée où l'on peut entrer.</p>
+  <p class="lead">Un carrefour de 25 × 25 m à parcourir à pied, téléphone dans le casque : trois immeubles à deux étages, une tour de dix étages, deux ruelles pavées, des voitures qui circulent, des passants et une épicerie au rez-de-chaussée où l'on peut entrer.</p>
   <button id="go" class="primary" disabled>Entrer en VR – marcher pour de vrai</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
   <button id="pv">Aperçu à l'écran</button>
@@ -66,7 +66,7 @@ li{margin:4px 0}
     <p class="small">Augmentez l'écart des yeux ou l'angle de vue si les objets semblent trop petits ou bougent quand vous tournez la tête. « Vue stéréo » dans l'aperçu permet de tester ces réglages.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 4 · objets détaillés</p>
+  <p class="small" id="ver">Version 5 · voitures et passants</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -348,25 +348,6 @@ for (const [k, t] of Object.entries(CAR_TYPES)) {
   carGeo[k] = { body: ext(sh, t.W - .1, .05), cab: ext(cab, t.W - .3, .04), roof: ext(roof, t.W - .26, .03) };
 }
 const tireG = new THREE.CylinderGeometry(.34, .34, .21, 22).rotateX(Math.PI / 2), rimG = new THREE.CylinderGeometry(.21, .21, .225, 14).rotateX(Math.PI / 2), hubG = new THREE.CylinderGeometry(.06, .06, .24, 8).rotateX(Math.PI / 2);
-function car(x, z, ry, color, type = 'citadine') {
-  const t = CAR_TYPES[type], G = carGeo[type], B = L(x, 0, z, 0, ry, 0), paint = shiny(color, .22), hw = t.W / 2, hl = t.L / 2;
-  part(G.body, paint, B); part(G.cab, carGlass, B); part(G.roof, paint, B);
-  part(UB, paint, B, L(t.pillar, 1.2, 0, 0, 0, 0, .1, .42, t.W - .17));
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const w = L(sx * t.wx, .34, sz * (hw - .13)); part(tireG, tireM, B, w); part(rimG, rimM, B, w); part(hubG, trimM, B, w);
-  }
-  for (const s of [-1, 1]) {
-    part(UB, trimM, B, L(s * (hl + .03), .42, 0, 0, 0, 0, .12, .17, t.W - .04));                 // pare-chocs
-    part(UB, plateM, B, L(s * (hl + .1), .46, 0, 0, 0, 0, .02, .11, .5));                          // plaques
-    for (const sz of [-1, 1]) part(UB, s > 0 ? headLM : tailM, B, L(s * (hl - .01), s > 0 ? .7 : .78, sz * (hw - .27), 0, 0, 0, .08, .11, .3));
-    part(UB, paint, B, L(t.cab[0][0] - .2, 1.02, s * (hw + .07), 0, 0, 0, .14, .1, .1));            // rétroviseurs
-  }
-  part(UB, trimM, B, L(hl + .01, .6, 0, 0, 0, 0, .04, .12, .7));                                    // calandre
-  for (const dx of [t.pillar, t.cab[0][0] - .05]) part(UB, trimM, B, L(dx, .7, 0, 0, 0, 0, .012, .5, t.W + .012)); // portières
-  for (const dx of [t.pillar - .25, t.pillar + .55]) part(UB, rimM, B, L(dx, .9, 0, 0, 0, 0, .14, .03, t.W + .02));               // poignées
-  const ex = Math.abs(hl * Math.cos(ry)) + Math.abs(hw * Math.sin(ry)), ez = Math.abs(hl * Math.sin(ry)) + Math.abs(hw * Math.cos(ry));
-  if (Math.abs(x) < H && Math.abs(z) < H) solid(x - ex, x + ex, z - ez, z + ez, 1.45);
-}
 
 // --- arbres : tronc évasé, branches, houppier en plusieurs touffes irrégulières ---
 const blobs = [0, 1, 2, 3].map(k => {
@@ -400,7 +381,7 @@ function tree(x, z, s = .9 + rnd() * .25) {
     part(pick(blobs), pick(leafMs), B, L(Math.cos(a) * r, 3.45 + rnd() * .5, Math.sin(a) * r, 0, rnd() * 6, 0, sc, sc, sc));
   }
   { const g = flat(x - .6, x + .6, z - .6, z + .6, .015, 1.2), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) - (x - .6) / 1.2, u.getY(i) + (z + .6) / 1.2); add(g, grateM); }
-  if (Math.abs(x) < H && Math.abs(z) < H) solid(x - .18, x + .18, z - .18, z + .18);
+  solid(x - .2, x + .2, z - .2, z + .2);
 }
 
 // --- lampadaires de style ancien : fût tourné, crosse courbée, lanterne ---
@@ -416,7 +397,7 @@ function lantern(B, x, y, z, s = 1) {
 function lamp(x, z, ax, az) {
   const B = L(x, 0, z, 0, Math.atan2(-az, ax), 0);
   part(poleG, ironM, B); part(armG, ironM, B); lantern(B, .8, 3.95, 0);
-  if (Math.abs(x) < H && Math.abs(z) < H) solid(x - .15, x + .15, z - .15, z + .15);
+  solid(x - .17, x + .17, z - .17, z + .17);
 }
 const wallLamp = (x, z, nx, nz) => {
   const B = L(x, 0, z, 0, Math.atan2(-nz, nx), 0);
@@ -691,14 +672,13 @@ for (const [x, z, ax, az] of [[-2.85, 7, 1, 0], [2.85, -11.5, -1, 0], [8.5, -2.8
 for (const [x, z] of [[-3.6, -11.2], [3.6, 7.5], [-3.6, 11.8], [11.2, 3.6], [-6.8, -3.6], [-11.5, 3.6], [3.6, -15], [-3.6, 17], [16, -3.6], [-17, 3.6]]) tree(x, z);
 bench(-4.0, 5.8, Math.PI / 2); solid(-4.3, -3.7, 4.9, 6.7, .9);
 for (const [x, z] of [[-3.0, 8], [3.0, -10.2], [9.5, -3.0]]) streetBin(x, z);
-car(-1.45, -8.5, Math.PI / 2, 0xb8322a); car(8.8, 1.45, 0, 0x3a7bd5, 'berline'); car(-1.45, -20, Math.PI / 2, 0xe8e4da, 'berline'); car(20, -1.45, Math.PI, 0x2f2f33); car(1.45, 22, -Math.PI / 2, 0xf2b33d);
 
 /* ---------- Fusion, objets dynamiques ---------- */
 const nearGroup = new THREE.Group(); world.add(nearGroup);
 for (const [P, grp] of [[parts, world], [nearParts, nearGroup]]) for (const [mat, list] of P) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.matrixAutoUpdate = false; grp.add(m); }
 parts.clear(); nearParts.clear();
 // Éclairage précalculé dans Blender (ombres, occlusion, rebonds) : ville_<BAKE>.glb + ville_lumiere_<BAKE>.jpg à côté de la page.
-const BAKE = 'v4'; // à changer à chaque nouveau baking (fichiers ville_<BAKE>.glb / ville_lumiere_<BAKE>.jpg)
+const BAKE = 'v5'; // à changer à chaque nouveau baking (fichiers ville_<BAKE>.glb / ville_lumiere_<BAKE>.jpg)
 const LM_K = 2; // la texture d'éclairage est stockée à 1/LM_K pour ne pas saturer
 const nearMats = new Map(nearGroup.children.map(m => [m.material.name, m.material]));
 let baked = false;
@@ -748,6 +728,196 @@ for (const zc of [-8.9, -8.1]) {
   world.add(g); doorPanels.push(g);
 }
 let doorT = 0;
+/* ---------- Vie de quartier : voitures qui roulent, piétons qui marchent ---------- */
+// géométrie à couleurs de sommets : chaque voiture / chaque passant tient en très peu d'appels de rendu
+function vtx(geo, color, M) {
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  if (M) g.applyMatrix4(M);
+  for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+  const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  return g;
+}
+const blobT = tex(128, 128, g => { const r = g.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, 'rgba(0,0,0,.6)'); r.addColorStop(.6, 'rgba(0,0,0,.35)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); }, false);
+const blobM = new THREE.MeshBasicMaterial({ map: blobT, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6 });
+const blobG = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const blob = (w, d) => { const m = new THREE.Mesh(blobG, blobM); m.scale.set(w, 1, d); m.position.y = .02; return m; };
+
+// --- voitures ---
+const carShiny = new THREE.MeshLambertMaterial({ vertexColors: true, envMap: envT, reflectivity: .28, combine: THREE.MixOperation });
+const carMatte = new THREE.MeshLambertMaterial({ vertexColors: true });
+function makeCar(color, type) {
+  const t = CAR_TYPES[type], G = carGeo[type], hw = t.W / 2, hl = t.L / 2, S0 = [], M0 = [];
+  const sp = (geo, c, m) => S0.push(vtx(geo, c, m)), mp = (geo, c, m) => M0.push(vtx(geo, c, m));
+  sp(G.body, color); sp(G.cab, 0x1a242d); sp(G.roof, color); sp(UB, color, L(t.pillar, 1.2, 0, 0, 0, 0, .1, .42, t.W - .17));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const w = L(sx * t.wx, .34, sz * (hw - .13)); mp(tireG, 0x1b1b1c, w); sp(rimG, 0x9aa1a8, w); mp(hubG, 0x1f2123, w); }
+  for (const s of [-1, 1]) {
+    mp(UB, 0x1f2123, L(s * (hl + .03), .42, 0, 0, 0, 0, .12, .17, t.W - .04));
+    mp(UB, 0xf0f0ea, L(s * (hl + .1), .46, 0, 0, 0, 0, .02, .11, .5));
+    for (const sz of [-1, 1]) mp(UB, s > 0 ? 0xfffbe8 : 0xd0161c, L(s * (hl - .01), s > 0 ? .7 : .78, sz * (hw - .27), 0, 0, 0, .08, .11, .3));
+    sp(UB, color, L(t.cab[0][0] - .2, 1.02, s * (hw + .07), 0, 0, 0, .14, .1, .1));
+  }
+  mp(UB, 0x1f2123, L(hl + .01, .6, 0, 0, 0, 0, .04, .12, .7));
+  for (const dx of [t.pillar, t.cab[0][0] - .05]) mp(UB, 0x1f2123, L(dx, .7, 0, 0, 0, 0, .012, .5, t.W + .012));
+  for (const dx of [t.pillar - .25, t.pillar + .55]) sp(UB, 0x9aa1a8, L(dx, .9, 0, 0, 0, 0, .14, .03, t.W + .02));
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(mergeGeometries(S0), carShiny), new THREE.Mesh(mergeGeometries(M0), carMatte), blob(t.L + .7, t.W + .8));
+  return Object.assign(g, { hl, hw });
+}
+// voies : on roule à droite ; u = abscisse dans le sens de marche (0 = centre du carrefour)
+const LANES = [
+  { axis: 'ns', dir: -1, fix: 1.25, ry: Math.PI / 2 },   // vers le nord
+  { axis: 'ns', dir: 1, fix: -1.25, ry: -Math.PI / 2 },  // vers le sud
+  { axis: 'ew', dir: 1, fix: 1.25, ry: 0 },              // vers l'est
+  { axis: 'ew', dir: -1, fix: -1.25, ry: Math.PI },      // vers l'ouest
+];
+const LOOP = 100;             // au-delà de ±100 m (dans la brume), la voiture revient à l'autre bout de sa rue
+const STOP = 4.2, EXIT = 3.2; // ligne d'arrêt avant le passage piéton ; sortie du carrefour
+const cars = [];
+[[0, -30, 0xb8322a, 'citadine'], [0, 55, 0xe8e4da, 'berline'], [1, -55, 0x3a7bd5, 'berline'], [1, 35, 0xf2b33d, 'citadine'],
+ [2, -18, 0x2f2f33, 'citadine'], [2, 70, 0x6b8f71, 'berline'], [3, -42, 0x8a2f5a, 'citadine'], [3, 45, 0xd9d4c4, 'berline']].forEach(([li, u, col, type], i) => {
+  const c = makeCar(col, type); c.lane = LANES[li]; c.u = u; c.v = 5; c.cid = i; c.rotation.y = c.lane.ry;
+  world.add(c); cars.push(c);
+});
+const lock = { axis: null, ids: new Set() };
+const laneXZ = (ln, u) => ln.axis === 'ns' ? [ln.fix, u * ln.dir] : [u * ln.dir, ln.fix];
+const toLane = (ln, x, z) => ln.axis === 'ns' ? [z * ln.dir, x - ln.fix] : [x * ln.dir, z - ln.fix];
+const dynSolids = [];
+function updateTraffic(dt, agents) {
+  dynSolids.length = 0;
+  for (const c of cars) {
+    const ln = c.lane, front = c.u + c.hl;
+    let target = 6.5;
+    // voiture devant dans la même voie (avec le bouclage)
+    for (const o of cars) if (o !== c && o.lane === ln) {
+      let du = o.u - c.u; if (du < 0) du += 2 * LOOP;
+      const gap = du - c.hl - o.hl; if (gap < 14) target = Math.min(target, Math.max(0, (gap - 2) * 1.1));
+    }
+    // vous et les piétons devant la voiture
+    for (const p of agents) {
+      const [a, lat] = toLane(ln, p.x, p.z), ahead = a - front;
+      if (Math.abs(lat) < c.hw + .55 && ahead > -c.hl * 2 && ahead < 10) target = Math.min(target, Math.max(0, (ahead - 1.6) * 1.4));
+    }
+    // carrefour : un seul axe à la fois
+    const inBox = front > -STOP - .6 && c.u - c.hl < EXIT;
+    if (front < -STOP + .2 && front > -STOP - 9) {
+      if (lock.axis && lock.axis !== ln.axis) target = Math.min(target, Math.max(0, (-STOP - front) * 1.5));
+      else if (front > -STOP - 3) { lock.axis = ln.axis; lock.ids.add(c.cid); }
+    }
+    if (inBox && (lock.axis === null || lock.axis === ln.axis)) { lock.axis = ln.axis; lock.ids.add(c.cid); }
+    if (c.u - c.hl > EXIT && lock.ids.delete(c.cid) && !lock.ids.size) lock.axis = null;
+    c.v += Math.max(-9 * dt, Math.min(3 * dt, target - c.v));
+    c.u += c.v * dt;
+    if (c.u > LOOP) { c.u -= 2 * LOOP; if (lock.ids.delete(c.cid) && !lock.ids.size) lock.axis = null; }
+    const [x, z] = laneXZ(ln, c.u); c.position.set(x, 0, z);
+    const ex = ln.axis === 'ew' ? c.hl : c.hw, ez = ln.axis === 'ew' ? c.hw : c.hl;
+    dynSolids.push({ x0: x - ex, x1: x + ex, z0: z - ez, z1: z + ez, y1: 1.45, car: c });
+  }
+}
+
+// --- piétons ---
+const pedMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const SKIN = ['#f3cfb3', '#e0ac69', '#c68642', '#8d5524', '#ffdbac', '#b07a4f'];
+const TOPS = ['#c0392b', '#2e5c8a', '#f2b33d', '#4b7f52', '#ececec', '#30343a', '#8e5ea2', '#d96f4f', '#5aa0b8', '#a63d40'];
+const BOTS = ['#2b3a55', '#3b3b3b', '#6d5a45', '#1f2a36', '#8a8f96', '#4a3f35'];
+const HAIR = ['#1e1611', '#3b2a1a', '#6b4a2b', '#b08a4a', '#8a8a8a', '#d9c07a'];
+const capsG = (r, l) => new THREE.CapsuleGeometry(r, l, 3, 10);
+function makePerson(kind = 'walk') {
+  const h = 1.58 + rnd() * .3, skin = pick(SKIN), top = pick(TOPS), bot = pick(BOTS), hair = pick(HAIR), skirt = rnd() < .3, shoe = pick(['#1d1d1f', '#efefef', '#5a3a22', '#2b3a55']);
+  const B = [
+    vtx(capsG(.16, .38), top, L(0, 1.2, 0, 0, 0, 0, 1, 1, .62)),
+    vtx(capsG(.14, .1), skirt ? top : bot, L(0, .93, 0, 0, 0, 0, 1, 1, .72)),
+    vtx(new THREE.CylinderGeometry(.045, .05, .12, 8), skin, L(0, 1.53, 0)),
+    vtx(new THREE.SphereGeometry(.105, 14, 10), skin, L(0, 1.65, .005, 0, 0, 0, .95, 1.12, 1)),
+    vtx(new THREE.SphereGeometry(.112, 14, 8, 0, Math.PI * 2, 0, Math.PI * .55), hair, L(0, 1.67, -.008, -.25, 0, 0, 1, 1.05, 1.02)),
+  ];
+  if (rnd() < .35) B.push(vtx(capsG(.07, .12), hair, L(0, 1.58, -.11, .3, 0, 0, 1, 1, .6))); // cheveux longs
+  if (skirt) B.push(vtx(new THREE.CylinderGeometry(.15, .26, .42, 14, 1), bot, L(0, .72, 0)));
+  const root = new THREE.Group(), body = new THREE.Mesh(mergeGeometries(B), pedMat);
+  const limb = (geos, px, py) => { const pv = new THREE.Group(); pv.position.set(px, py, 0); pv.add(new THREE.Mesh(mergeGeometries(geos), pedMat)); root.add(pv); return pv; };
+  const legC = skirt ? skin : bot;
+  const leg = s => limb([vtx(capsG(.065, .72), legC, L(0, -.43, 0)), vtx(UB, shoe, L(0, -.835, .045, 0, 0, 0, .1, .07, .24))], s * .09, .9);
+  const arm = s => limb([vtx(capsG(.052, .5), top, L(0, -.3, 0)), vtx(new THREE.SphereGeometry(.05, 8, 6), skin, L(0, -.61, 0))], s * .215, 1.44);
+  root.add(body, blob(.7, .7));
+  const P = { root, legs: [leg(-1), leg(1)], arms: [arm(-1), arm(1)], body, ph: rnd() * 6, v: 0, off: 0, k: h / 1.75 };
+  root.scale.setScalar(P.k);
+  return P;
+}
+// itinéraires : trottoirs, passages piétons, ruelles, et un client qui entre à l'épicerie ([x, z, pause en s])
+const crossNS = (c, s) => Math.abs(c) > 3.6 ? [[c, -45 * s], [c, -4 * s], [Math.sign(c) * 2.9, -3.3 * s], [Math.sign(c) * 2.9, 3.3 * s], [c, 4 * s], [c, 45 * s]] : [[c, -45 * s], [c, 45 * s]];
+const crossEW = (c, s) => crossNS(c, s).map(([a, b]) => [b, a]);
+const ROUTES = [
+  crossNS(3.3, -1), crossNS(4.05, 1), crossNS(-3.3, 1), crossNS(-4.05, -1),
+  crossEW(3.3, 1), crossEW(4.05, -1), crossEW(-3.3, -1), crossEW(-4.05, 1),
+  [[-45, 8.5], [-3.5, 8.5], [-3.5, 45]],                               // sort de la ruelle du Four
+  [[45, 3.8], [8.5, 3.8], [8.5, 45]],                                   // entre dans le passage des Tanneurs
+  [[-3.6, -45], [-3.6, -2.9], [3.6, -2.9], [45, -2.9]],                // traverse au nord du carrefour
+  [[45, 2.9], [3.3, 2.9], [3.3, 45]],
+  [[4.05, -45], [4.05, -8.5], [9.75, -8.5, 5], [4.05, -8.5], [4.05, 45]], // fait ses courses
+];
+const peds = [];
+ROUTES.forEach((r, i) => {
+  for (let k = 0; k < (i < 8 ? 2 : 1); k++) {
+    const p = makePerson(); p.route = r; p.seg = 0; p.t = 0; p.wait = 0; p.speed = 1.15 + rnd() * .4;
+    // répartis le long de l'itinéraire, près du carrefour pour certains
+    const len = r.slice(1).reduce((s, q, j) => s + Math.hypot(q[0] - r[j][0], q[1] - r[j][1]), 0);
+    let d = (k ? .35 : .5) * len * (.6 + rnd() * .5) + (i % 3) * 4;
+    while (p.seg < r.length - 2 && d > Math.hypot(r[p.seg + 1][0] - r[p.seg][0], r[p.seg + 1][1] - r[p.seg][1])) { d -= Math.hypot(r[p.seg + 1][0] - r[p.seg][0], r[p.seg + 1][1] - r[p.seg][1]); p.seg++; }
+    p.t = d; world.add(p.root); peds.push(p);
+  }
+});
+// la caissière derrière le comptoir
+const cashier = makePerson(); cashier.root.position.set(11.45, 0, -7.0); cashier.root.rotation.y = -Math.PI / 2; world.add(cashier.root);
+cashier.arms[0].rotation.x = -.5; cashier.arms[1].rotation.x = -.35; solid(11.25, 11.7, -7.25, -6.75, 1.8);
+const onRoad = (x, z) => (Math.abs(x) < RD && Math.abs(z) < 90) || (Math.abs(z) < RD && Math.abs(x) < 90);
+function blocked(p, x, z, me) {
+  const r = .26 * me.k + .02;
+  for (const s of solids) if (s.y1 > .25 && x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) return true;
+  for (const s of dynSolids) if (x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) return true;
+  for (const o of peds) if (o !== me && Math.hypot(o.root.position.x - x, o.root.position.z - z) < .55) return true;
+  return Math.hypot(headMap.x - x, headMap.z - z) < .7;
+}
+function updatePeds(dt) {
+  for (const p of peds) {
+    const r = p.route, A = r[p.seg], Bp = r[p.seg + 1];
+    const sl = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]), dx = (Bp[0] - A[0]) / sl, dz = (Bp[1] - A[1]) / sl, nx = -dz, nz = dx;
+    const bx = A[0] + dx * p.t, bz = A[1] + dz * p.t;
+    let go = p.speed;
+    if (p.wait > 0) { p.wait -= dt; go = 0; }
+    // au bord du trottoir : attendre qu'aucune voiture n'arrive
+    const nxp = bx + dx * .8, nzp = bz + dz * .8;
+    if (go && !onRoad(bx, bz) && onRoad(nxp, nzp)) for (const c of cars) {
+      if (c.v < 1) continue;
+      const [a, lat] = toLane(c.lane, nxp, nzp), ahead = a - c.u;   // voiture qui arrive vers le point de traversée
+      if (ahead > -c.hl && ahead < 3 + c.v * 1.6 && Math.abs(lat) < 3) go = 0;
+    }
+    // évitement : décalage latéral le plus proche de la trajectoire qui soit libre
+    if (go) {
+      let best = null;
+      for (const o of [p.off, 0, .35, -.35, .7, -.7, 1, -1].sort((a, b) => (Math.abs(a) + .6 * Math.abs(a - p.off)) - (Math.abs(b) + .6 * Math.abs(b - p.off)))) {
+        if (!blocked(p, bx + dx * .45 + nx * o, bz + dz * .45 + nz * o, p) && !blocked(p, bx + dx * .9 + nx * o, bz + dz * .9 + nz * o, p)) { best = o; break; }
+      }
+      if (best === null) go = 0; else p.off += Math.max(-dt, Math.min(dt, best - p.off));
+    }
+    p.v += Math.max(-4 * dt, Math.min(2 * dt, go - p.v));
+    p.t += p.v * dt;
+    if (p.t >= sl) {
+      p.t -= sl; p.seg++;
+      if (Bp[2]) { p.wait = Bp[2]; p.t = 0; }
+      if (p.seg >= r.length - 1) { p.seg = 0; p.t = 0; p.off = 0; }
+    }
+    const x = bx + nx * p.off, z = bz + nz * p.off;
+    p.root.position.set(x, 0, z);
+    if (p.v > .05) p.root.rotation.y = Math.atan2(dx, dz);
+    // marche : jambes et bras en opposition, léger rebond
+    p.ph += p.v * dt * 4.6 / p.k;
+    const a = Math.min(1, p.v / 1.1), sw = Math.sin(p.ph) * .55 * a;
+    p.legs[0].rotation.x = sw; p.legs[1].rotation.x = -sw; p.arms[0].rotation.x = -sw * .7; p.arms[1].rotation.x = sw * .7;
+    p.body.position.y = Math.abs(Math.cos(p.ph)) * .035 * a;
+  }
+}
+const agentPts = () => [headMap, ...peds.map(p => p.root.position)];
 // lumières
 const hemi = new THREE.HemisphereLight(0xe6f0ff, 0x857a6c, 1.5); world.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1dc, 2.4); sun.position.set(-30, 50, 25); world.add(sun); world.add(sun.target);
@@ -811,7 +981,9 @@ function renderStereo(headM, W, H2, fade) {
 const headMap = new V3(), _inv = new THREE.Matrix4();
 function insideSolid(p) { for (const s of solids) if (p.x > s.x0 + .05 && p.x < s.x1 - .05 && p.z > s.z0 + .05 && p.z < s.z1 - .05 && p.y < s.y1) return true; return false; }
 function updateWorld(dt) {
-  const d = Math.hypot(headMap.x - SH.x0, headMap.z - SH.dz);
+  const ag = agentPts();
+  updateTraffic(dt, ag); updatePeds(dt);
+  const d = Math.min(...ag.map(p => Math.hypot(p.x - SH.x0, p.z - SH.dz)));
   doorT += ((d < 2.6 ? 1 : 0) - doorT) * Math.min(1, dt * 2.5);
   const e = doorT * doorT * (3 - 2 * doorT);
   for (const p of doorPanels) p.position.z = p.userData.z0 + p.userData.dir * .82 * e;
@@ -831,7 +1003,7 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, fal
 function collide(x, z) {
   const r = .25;
   if (Math.abs(x) > H - .2 || Math.abs(z) > H - .2) return true;
-  for (const s of solids) if (s.y1 > .3 && x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) return true;
+  for (const s of solids.concat(dynSolids)) if (s.y1 > .3 && x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) return true;
   return false;
 }
 function updatePreview(dt) {
@@ -968,7 +1140,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { ctl, S, exportNear, isBaked: () => baked };
+window.quartier = { ctl, S, exportNear, isBaked: () => baked, dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
