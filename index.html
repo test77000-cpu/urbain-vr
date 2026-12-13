@@ -59,7 +59,7 @@ li{margin:4px 0}
       <li>Retirez ou ouvrez le cache avant du casque : <b>la caméra arrière doit voir le sol et les murs</b>, c'est elle qui suit vos pas.</li>
       <li>Placez-vous au milieu d'un des bords de votre zone, face à l'intérieur : c'est le point de départ, au milieu de la rue.</li>
       <li>Touchez « Entrer en VR », tournez le téléphone à l'horizontale, glissez-le dans le casque, restez immobile 2 secondes.</li>
-      <li>Levez les mains devant vous : la caméra les voit et elles apparaissent dans le jeu, avec un pistolet dans la main droite (un laser rouge montre où il vise). Un appui sur l'écran ou le bouton du casque : tirer. Deux appuis rapides : retour au départ. (Vous pouvez désactiver les mains dans « Réglages du casque ».) Bouton Retour d'Android pour quitter.</li>
+      <li>Levez les mains devant vous : la caméra les voit et elles apparaissent dans le jeu, avec un pistolet dans la main droite (un laser rouge montre où il vise). Un appui sur l'écran ou le bouton du casque : tirer. Deux appuis rapides : retour au départ. Regardez vers le bas : un panneau permet de régler l'écart des yeux (visez − ou + du regard et appuyez). (Vous pouvez désactiver les mains dans « Réglages du casque ».) Bouton Retour d'Android pour quitter.</li>
     </ol>
   </details>
   <details><summary>Réglages du casque</summary>
@@ -67,7 +67,7 @@ li{margin:4px 0}
     <p class="small">Augmentez l'écart des yeux ou l'angle de vue si les objets semblent trop petits ou bougent quand vous tournez la tête. « Vue stéréo » dans l'aperçu permet de tester ces réglages.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 10 · stéréo allégée, mains désactivables</p>
+  <p class="small" id="ver">Version 11 · écart des yeux réglable dans la scène</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -104,10 +104,10 @@ function drawSets() {
     `<label class="set"><span>${l}</span><output id="o-${k}">${S[k]}${u}</output><input id="s-${k}" type="range" min="${a}" max="${b}" step="${st}" value="${S[k]}"></label>`).join('') +
     `<label class="set chk"><input id="s-hands" type="checkbox"${S.hands ? ' checked' : ''}> <span>Mains et pistolet (la caméra suit vos mains)</span></label>`;
   $('#s-hands').addEventListener('change', e => { S.hands = e.target.checked; saveSet(); });
-  for (const [k, , , , , u] of SET_DEFS) $('#s-' + k).addEventListener('input', e => { S[k] = +e.target.value; $('#o-' + k).textContent = S[k] + u; saveSet(); });
+  for (const [k, , , , , u] of SET_DEFS) $('#s-' + k).addEventListener('input', e => { S[k] = +e.target.value; $('#o-' + k).textContent = S[k] + u; saveSet(); if (k === 'ipd' && typeof drawUI === 'function') drawUI(); });
 }
 drawSets();
-$('#reset').addEventListener('click', () => { S = { ...DEF }; saveSet(); drawSets(); });
+$('#reset').addEventListener('click', () => { S = { ...DEF }; saveSet(); drawSets(); drawUI(); });
 
 /* ---------- Rendu ---------- */
 const canvas = $('#c');
@@ -1279,6 +1279,58 @@ function updateHands(now, headMatrix) {
   Lh.init = true; showHand(Lh);
 }
 
+/* ---------- Réglage dans la scène : écart des yeux (regarder vers le bas, viser − ou + du regard, toucher l'écran) ---------- */
+const ipdUI = new THREE.Group(); ipdUI.visible = false; scene.add(ipdUI);
+const uiCanvas = document.createElement('canvas'); uiCanvas.width = 512; uiCanvas.height = 192;
+const uiTex = new THREE.CanvasTexture(uiCanvas); uiTex.colorSpace = THREE.SRGBColorSpace;
+const uiMat = o => new THREE.MeshBasicMaterial({ fog: false, transparent: true, depthTest: false, ...o });
+const uiPanel = new THREE.Mesh(new THREE.PlaneGeometry(.48, .18), uiMat({ map: uiTex })); uiPanel.renderOrder = 10; ipdUI.add(uiPanel);
+const uiBtns = [-1, 1].map(d => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.font = 'bold 110px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d < 0 ? '−' : '+', 64, 70);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const bg = new THREE.Mesh(new THREE.CircleGeometry(.05, 32), uiMat({ color: 0x1f2a36 }));
+  const fg = new THREE.Mesh(new THREE.PlaneGeometry(.08, .08), uiMat({ map: t }));
+  bg.position.set(d * .3, 0, 0); fg.position.z = .001; bg.add(fg); bg.renderOrder = 11; fg.renderOrder = 12;
+  bg.userData.d = d; ipdUI.add(bg); return bg;
+});
+const reticle = new THREE.Mesh(new THREE.RingGeometry(.006, .01, 24), uiMat({ color: 0xffffff })); reticle.renderOrder = 13; ipdUI.add(reticle);
+function drawUI() {
+  const g = uiCanvas.getContext('2d'), W = 512, Hh = 192;
+  g.clearRect(0, 0, W, Hh); g.fillStyle = 'rgba(14,20,28,.88)'; g.beginPath(); g.roundRect(4, 4, W - 8, Hh - 8, 36); g.fill();
+  g.fillStyle = '#9fb3c8'; g.font = '30px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('Écart des yeux', W / 2, 62);
+  g.fillStyle = '#ffcf5a'; g.font = 'bold 64px system-ui,sans-serif'; g.fillText(S.ipd + ' mm', W / 2, 140);
+  uiTex.needsUpdate = true;
+}
+drawUI();
+let uiHover = null, uiLook = 0;
+const _uf = new V3(), _uh = new V3(), _ut = new V3(), uiRay = new THREE.Raycaster();
+function updateUI(headMatrix, dt) {
+  _uf.set(0, 0, -1).transformDirection(headMatrix); _uh.setFromMatrixPosition(headMatrix);
+  // apparaît quand on regarde nettement vers le bas, disparaît quand on relève la tête
+  if (!ipdUI.visible && _uf.y < -.55) {
+    ipdUI.visible = true; const yaw = Math.atan2(_uf.x, _uf.z);
+    ipdUI.position.copy(_uh).add(_ut.set(Math.sin(yaw) * .5, -.55, Math.cos(yaw) * .5)); ipdUI.lookAt(_uh);
+  } else if (ipdUI.visible && _uf.y > -.3) ipdUI.visible = false;
+  uiHover = null;
+  if (!ipdUI.visible) return;
+  ipdUI.updateMatrixWorld(true);
+  uiRay.set(_uh, _uf);
+  const hit = uiRay.intersectObjects([uiPanel, ...uiBtns], false)[0];
+  reticle.visible = !!hit;
+  if (hit) { reticle.position.copy(ipdUI.worldToLocal(hit.point.clone())); reticle.position.z = .003; uiHover = uiBtns.includes(hit.object) ? hit.object : null; }
+  for (const b of uiBtns) { b.material.color.setHex(b === uiHover ? 0xe0a21a : 0x1f2a36); b.scale.setScalar(b === uiHover ? 1.15 : 1); }
+}
+// un appui : règle l'écart si le regard vise − ou + (renvoie true), sinon laisse tirer
+function uiTap() {
+  if (!ipdUI.visible) return false;
+  if (uiHover) {
+    S.ipd = Math.min(78, Math.max(50, S.ipd + uiHover.userData.d)); saveSet(); drawUI();
+    const o = $('#o-ipd'), r = $('#s-ipd'); if (o) { o.textContent = S.ipd + ' mm'; r.value = S.ipd; }
+  }
+  return true; // pas de tir quand on regarde le panneau
+}
+
 /* ---------- Modes : menu, aperçu, VR ---------- */
 let mode = 'menu', stereoPreview = false, fade = 0, last = 0;
 const cam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .05, 420);
@@ -1306,7 +1358,7 @@ function updatePreview(dt) {
   cam.position.copy(ctl.pos); cam.rotation.set(ctl.pitch, ctl.yaw, 0);
 }
 // commandes de l'aperçu
-addEventListener('keydown', e => { if (mode === 'preview') { ctl.keys[e.code] = true; if (e.code === 'KeyV') toggleStereo(); if ((e.code === 'Space' || e.code === 'KeyF') && !e.repeat) { audio(); fire(); e.preventDefault(); } } });
+addEventListener('keydown', e => { if (mode === 'preview') { ctl.keys[e.code] = true; if (e.code === 'KeyV') toggleStereo(); if ((e.code === 'Space' || e.code === 'KeyF') && !e.repeat) { audio(); if (!uiTap()) fire(); e.preventDefault(); } } });
 addEventListener('keyup', e => { ctl.keys[e.code] = false; });
 const ptrs = new Map();
 canvas.addEventListener('pointerdown', e => {
@@ -1326,7 +1378,7 @@ canvas.addEventListener('pointermove', e => {
   }
   p.x = e.clientX; p.y = e.clientY;
 });
-const endPtr = e => { const p = ptrs.get(e.pointerId); if (p && !p.joy && e.type === 'pointerup' && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 6) { audio(); fire(); } if (p && p.joy) { ctl.jx = ctl.jy = 0; $('#joy i').style.transform = ''; $('#joy').hidden = !matchMedia('(pointer:coarse)').matches; } ptrs.delete(e.pointerId); };
+const endPtr = e => { const p = ptrs.get(e.pointerId); if (p && !p.joy && e.type === 'pointerup' && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 6) { audio(); if (!uiTap()) fire(); } if (p && p.joy) { ctl.jx = ctl.jy = 0; $('#joy i').style.transform = ''; $('#joy').hidden = !matchMedia('(pointer:coarse)').matches; } ptrs.delete(e.pointerId); };
 canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
 
 function toggleStereo() { stereoPreview = !stereoPreview; $('#st').textContent = stereoPreview ? 'Vue normale' : 'Vue stéréo'; }
@@ -1362,7 +1414,7 @@ async function startXR() {
     mode = 'xr'; needCal = true; $('#menu').hidden = true;
     handMode = !S.hands ? 'off' : (session.enabledFeatures || []).includes('camera-access') ? 'camera' : 'rest';
     if (handMode === 'camera') loadHands().then(() => { if (!landmarker) handMode = 'rest'; });
-    session.addEventListener('select', () => { const t = performance.now(); if (t - lastSel < 350) needCal = true; else if (handMode !== 'off') fire(); lastSel = t; });
+    session.addEventListener('select', () => { const t = performance.now(); if (t - lastSel < 350) needCal = true; else if (!uiTap() && handMode !== 'off') fire(); lastSel = t; });
     session.addEventListener('end', () => { showMenu(); });
   } catch (err) {
     $('#xrmsg').textContent = 'Impossible de démarrer : ' + (err && err.message ? err.message : err);
@@ -1383,6 +1435,7 @@ function xrFrame(frame, dt) {
   updateWorld(dt);
   const now = performance.now();
   if (pose && handMode === 'camera') trackHands(frame, pose, now);
+  updateUI(headM, dt);
   if (handMode === 'off') hands.L.g.visible = hands.R.g.visible = gun.visible = false; else { updateHands(now, headM); updateGun(now, dt); }
   const target = lost ? .85 : insideSolid(headMap) ? .75 : 0;
   fade += (target - fade) * Math.min(1, dt * 4);
@@ -1404,8 +1457,8 @@ renderer.setAnimationLoop((t, frame) => {
   headMap.copy(cam.position);
   updateWorld(dt);
   const now = performance.now();
-  if (mode === 'preview') { handMode = 'rest'; updateHands(now, cam.matrixWorld); updateGun(now, dt); }
-  else { hands.L.g.visible = hands.R.g.visible = gun.visible = false; }
+  if (mode === 'preview') { handMode = 'rest'; updateHands(now, cam.matrixWorld); updateGun(now, dt); updateUI(cam.matrixWorld, dt); }
+  else { hands.L.g.visible = hands.R.g.visible = gun.visible = ipdUI.visible = false; }
   if (mode === 'preview' && stereoPreview) {
     const sz = renderer.getDrawingBufferSize(new THREE.Vector2());
     renderStereo(cam.matrixWorld, sz.x, sz.y, insideSolid(headMap) ? .75 : 0);
