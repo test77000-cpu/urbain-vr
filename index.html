@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 32 · ruelles, place à la fontaine, éclairage recalculé</p>
+  <p class="small" id="ver">Version 33 · toucher pour marcher, arme mieux détectée</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1268,6 +1268,13 @@ function bang() {
   const o = actx.createOscillator(), og = actx.createGain(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(40, t + .15);
   og.gain.setValueAtTime(.7, t); og.gain.exponentialRampToValueAtTime(.001, t + .18); o.connect(og).connect(actx.destination); o.start(t); o.stop(t + .2);
 }
+// petit signal sonore : marche (aigu) / arrêt (grave)
+function blip(up) {
+  if (!actx) return;
+  const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+  o.frequency.setValueAtTime(up ? 520 : 700, t); o.frequency.exponentialRampToValueAtTime(up ? 880 : 380, t + .12);
+  g.gain.setValueAtTime(.25, t); g.gain.exponentialRampToValueAtTime(.001, t + .16); o.connect(g).connect(actx.destination); o.start(t); o.stop(t + .18);
+}
 function fire() {
   if (!gun.visible) return;
   kick = 1; flashT0 = performance.now(); bang();
@@ -1363,18 +1370,23 @@ function grabCamera(gl, glTex) {
 // objet à moins de 50 cm devant la caméra (votre bras) d'après la carte de profondeur d'ARCore → l'arme apparaît
 let depthOn = false, lastDepth = 0, nearCount = 0;
 const NEAR_ARM = .5; // distance (m) en dessous de laquelle on considère que c'est votre bras
+// vos mains arrivent par le bas de l'image, vers le milieu : on y regarde plus finement et un peu plus loin
+const NEAR_LOW = .65;
 function trackDepth(frame, pose, now) {
-  if (now - lastDepth < 100) return; lastDepth = now;
+  if (now - lastDepth < 80) return; lastDepth = now;
   const view = pose.views[0]; let di = null;
   try { di = frame.getDepthInformation(view); } catch (e) { return; }
   if (!di) return;
-  let near = 0;
-  for (let i = 0; i < 9; i++) for (let j = 0; j < 7; j++) {
-    let d; try { d = di.getDepthInMeters(.1 + i * .1, .2 + j * .11); } catch (e) { continue; }
-    if (d > .05 && d < NEAR_ARM) near++;
-  }
-  nearCount = near;
-  if (near >= 3) hands.R.camSeen = now;   // au moins 3 points sur 63 à moins de 50 cm
+  const at = (ux, uy) => { // (ux, uy) : repère de l'image remise droite (centre 0, bas +0,5) → coordonnées de la vue (tenue du téléphone)
+    const c = Math.cos(roll), s = Math.sin(roll), vx = .5 + c * ux - s * uy, vy = .5 + s * ux + c * uy;
+    if (vx < .01 || vx > .99 || vy < .01 || vy > .99) return -1;
+    try { return di.getDepthInMeters(vx, vy); } catch (e) { return -1; }
+  };
+  let near = 0, low = 0;
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 7; j++) { const d = at(-.4 + i * .1, -.3 + j * .11); if (d > .05 && d < NEAR_ARM) near++; }
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 6; j++) { const d = at(-.32 + i * .08, .08 + j * .075); if (d > .05 && d < NEAR_LOW) low++; }
+  nearCount = near + low;
+  if (near >= 3 || low >= 2) hands.R.camSeen = now;   // 3 points proches n'importe où, ou 2 dans le bas de l'image
 }
 function trackHands(frame, pose, now) {
   if (!landmarker || now - lastDet < (now - hands.R.camSeen < 3000 ? 500 : 200)) return;
@@ -1624,7 +1636,8 @@ $('#pv').addEventListener('click', () => {
 });
 
 // --- VR (WebXR, session « immersive-ar » pour le suivi 6DoF par la caméra) ---
-let needCal = false, lastSel = 0, lost = false;
+let needCal = false, lastSel = 0, lost = false, walkOn = false, walkTog = false;
+const WALK_V = 1.2; // vitesse de la marche au toucher (m/s)
 const headM = new THREE.Matrix4(), _hp = new V3(), _rz = new THREE.Matrix4();
 let headSpeed = 0, camOnXR = false; // vitesse de rotation de la tête (rad/s), lissée
 const smoothP = new V3(), smoothQ = new THREE.Quaternion(), _rq = new THREE.Quaternion(), _rs = new V3(); let smoothOk = false, rotOk = false;
@@ -1656,10 +1669,17 @@ async function startXR() {
     if (feats.includes('depth-sensing')) try { Object.defineProperty(session, 'enabledFeatures', { value: feats.filter(f => f !== 'depth-sensing') }); } catch (e) { depthOn = false; }
     renderer.xr.setReferenceSpaceType('local');
     await renderer.xr.setSession(session);
-    mode = 'xr'; needCal = true; roll = 0; smoothOk = rotOk = false; $('#menu').hidden = true;
+    mode = 'xr'; needCal = true; roll = 0; walkOn = false; smoothOk = rotOk = false; $('#menu').hidden = true;
     handMode = !S.hands ? 'off' : camOn || depthOn ? 'camera' : 'rest';
     if (camOn && S.hands) loadHands().then(() => { if (!landmarker && !depthOn) handMode = 'rest'; });
-    session.addEventListener('select', () => { const t = performance.now(); if (t - lastSel < 350) needCal = true; else if (!uiTap() && handMode !== 'off') fire(); lastSel = t; });
+    session.addEventListener('select', () => {
+      const t = performance.now();
+      if (t - lastSel < 350) { needCal = true; if (walkTog) walkOn = !walkOn; walkTog = false; }   // double appui : recalage (sans changer la marche)
+      else if (uiTap()) walkTog = false;
+      else if (gun.visible) { fire(); walkTog = false; }
+      else { walkOn = !walkOn; walkTog = true; blip(walkOn); }                                     // arme cachée : un appui = avancer / s'arrêter
+      lastSel = t;
+    });
     session.addEventListener('end', () => { showMenu(); });
   } catch (err) {
     $('#xrmsg').textContent = 'Impossible de démarrer : ' + (err && err.message ? err.message : err);
@@ -1699,6 +1719,16 @@ function xrFrame(frame, dt) {
     if (needCal) { calibrate(headM); needCal = false; fade = 1; }
     lost = !!pose.emulatedPosition;
   } else lost = true;
+  // marche au toucher : la scène glisse vers l'arrière dans la direction du regard ; arrêt contre un mur ou une voiture
+  if (walkOn && !lost) {
+    const e = headM.elements; let fx = -e[8], fz = -e[10]; const n = Math.hypot(fx, fz);
+    if (n > .3) {
+      fx /= n; fz /= n; const px = world.position.x, pz = world.position.z, was = collide(headMap.x, headMap.z);
+      world.position.x -= fx * WALK_V * dt; world.position.z -= fz * WALK_V * dt; world.updateMatrixWorld(true);
+      _ut.setFromMatrixPosition(headM).applyMatrix4(_inv.copy(world.matrixWorld).invert());
+      if (!was && collide(_ut.x, _ut.z)) { world.position.x = px; world.position.z = pz; world.updateMatrixWorld(true); walkOn = false; blip(false); }
+    }
+  }
   _inv.copy(world.matrixWorld).invert();
   headMap.setFromMatrixPosition(headM).applyMatrix4(_inv);
   updateWorld(dt);
