@@ -66,7 +66,7 @@ li{margin:4px 0}
     <p class="small">Augmentez l'écart des yeux ou l'angle de vue si les objets semblent trop petits ou bougent quand vous tournez la tête. « Vue stéréo » dans l'aperçu permet de tester ces réglages.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 8 · mains et pistolet modélisés dans Blender</p>
+  <p class="small" id="ver">Version 9 · pistolet fixe et main gauche en soutien</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1005,7 +1005,7 @@ function makeHandRig() {
   const palm = new THREE.Mesh(pg, new THREE.MeshLambertMaterial({ color: 0xe2b391, side: THREE.DoubleSide }));
   for (const m of [joints, bones, palm]) { m.frustumCulled = false; g.add(m); }
   scene.add(g);
-  return { g, joints, bones, palm, P: Array.from({ length: 21 }, () => new V3()), seen: -1e9, init: false };
+  return { g, joints, bones, palm, P: Array.from({ length: 21 }, () => new V3()), T: Array.from({ length: 21 }, () => new V3()), seen: -1e9, camSeen: -1e9, init: false, snap: false };
 }
 const _hm = new THREE.Matrix4(), _hq = new THREE.Quaternion(), _hv = new V3(), _hs = new V3(), UPY = new V3(0, 1, 0);
 function drawHand(rig) {
@@ -1236,16 +1236,44 @@ function trackHands(frame, pose, now) {
     const rot = new THREE.Matrix4().extractRotation(_vw);
     wl.forEach((w, j) => tmpP[j].set(w.x - wl[9].x, -(w.y - wl[9].y), -(w.z - wl[9].z)).applyMatrix4(rot).add(anchor));
     const rig = hands[side];
-    rig.P.forEach((p, j) => rig.init ? p.lerp(tmpP[j], .65) : p.copy(tmpP[j]));
-    rig.init = true; rig.seen = now;
+    // main droite : on note seulement qu'elle est vue (main et pistolet affichés en position fixe) ; main gauche : on garde ses points
+    if (side === 'L') rig.T.forEach((p, j) => p.copy(tmpP[j]));
+    rig.camSeen = now;
   });
 }
-let handMode = 'rest'; // 'camera' : mains vues par la caméra ; 'rest' : main droite et pistolet en position fixe
+// main gauche posée en soutien sur l'arme (prise de tireur sportif), dans le repère du pistolet :
+// paume contre le flanc gauche de la crosse, doigts qui enveloppent l'avant par-dessus ceux de la main droite, pouce vers l'avant sous la culasse
+const SUPPORT = (() => {
+  const P = [[-.062, -.10, .045], [-.052, -.062, .012], [-.038, -.036, -.018], [-.031, -.026, -.046], [-.026, -.02, -.07]];
+  [[-.036, -.036, -.034, 1], [-.036, -.056, -.029, 1.08], [-.034, -.076, -.021, 1], [-.031, -.094, -.011, .8]].forEach(([x, y, z, k]) => {
+    P.push([x, y, z], [x + .030 * k, y - .002, z - .023 * k], [x + .053 * k, y - .003, z - .015 * k], [x + .065 * k, y - .003, z + .002 * k]);
+  });
+  return P.map(p => new V3(...p));
+})();
+const GRIP_PT = new V3(0, -.05, .01), _gp = new V3(), _lc = new V3(), _sv = new V3();
+const HDEMO = { left: false }; // aperçu : montre la main gauche en soutien
+let handMode = 'rest'; // 'camera' : mains vues par la caméra ; 'rest' : main droite et pistolet toujours affichés
+function showHand(r) { if (r.model) driveHand(r.model, r.P); else drawHand(r); }
 function updateHands(now, headMatrix) {
-  if (handMode === 'rest') { restHand(headMatrix); hands.R.seen = now; hands.R.init = true; }
-  for (const k of ['L', 'R']) { const r = hands[k]; r.g.visible = now - r.seen < 250; if (!r.g.visible) r.init = false; else if (r.model) driveHand(r.model, r.P); else drawHand(r); }
-  gun.visible = hands.R.g.visible;
-  if (gun.visible) gunInHand(hands.R.P);
+  const R = hands.R, Lh = hands.L;
+  // main droite vue (ou pas de caméra) : main et pistolet fixes, canon toujours vers l'avant
+  const rOn = handMode === 'rest' || now - R.camSeen < 400;
+  R.g.visible = gun.visible = rOn;
+  if (rOn) { restHand(headMatrix); showHand(R); gunInHand(R.P); gun.updateMatrixWorld(); }
+  // main gauche : collée sur l'arme si elle en est proche, sinon elle suit la vraie main
+  const lOn = rOn && HDEMO.left || handMode === 'camera' && now - Lh.camSeen < 300;
+  Lh.g.visible = lOn;
+  if (!lOn) { Lh.init = false; Lh.snap = false; return; }
+  if (HDEMO.left) Lh.snap = true;
+  else {
+    _lc.copy(Lh.T[0]).add(Lh.T[5]).add(Lh.T[17]).multiplyScalar(1 / 3);
+    Lh.snap = rOn && _lc.distanceTo(_gp.copy(GRIP_PT).applyMatrix4(gun.matrixWorld)) < (Lh.snap ? .2 : .14);
+  }
+  Lh.P.forEach((p, j) => {
+    const t = Lh.snap ? _sv.copy(SUPPORT[j]).applyMatrix4(gun.matrixWorld) : Lh.T[j];
+    if (Lh.init) p.lerp(t, Lh.snap ? .45 : .6); else p.copy(t);
+  });
+  Lh.init = true; showHand(Lh);
 }
 
 /* ---------- Modes : menu, aperçu, VR ---------- */
@@ -1405,7 +1433,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP, HDEMO }, dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
