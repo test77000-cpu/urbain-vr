@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 27 · orienté vers le centre après téléportation</p>
+  <p class="small" id="ver">Version 28 · vidéo de la caméra en bas à droite</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -88,7 +88,7 @@ const H = 12.5;                       // demi-taille de la zone jouable (25 m)
 const START = { x: 0, z: 10.5 };      // point de départ (au milieu de la rue, regard vers le nord = -z)
 
 /* ---------- Réglages ---------- */
-const DEF = { ipd: 62, fov: 85, eye: 1.60, hands: true };
+const DEF = { ipd: 62, fov: 85, eye: 1.60, hands: true, pip: true };
 const SET_DEFS = [
   ['ipd', 'Écart des lentilles', 45, 80, 1, ' mm'],
   ['fov', 'Angle de vue vertical', 55, 115, 1, '°'],
@@ -101,8 +101,10 @@ const saveSet = () => { try { localStorage.setItem('quartier-vr-set2', JSON.stri
 function drawSets() {
   $('#sets').innerHTML = SET_DEFS.map(([k, l, a, b, st, u]) =>
     `<label class="set"><span>${l}</span><output id="o-${k}">${S[k]}${u}</output><input id="s-${k}" type="range" min="${a}" max="${b}" step="${st}" value="${S[k]}"></label>`).join('') +
-    `<label class="set chk"><input id="s-hands" type="checkbox"${S.hands ? ' checked' : ''}> <span>Mains et pistolet (la caméra suit vos mains)</span></label>`;
+    `<label class="set chk"><input id="s-hands" type="checkbox"${S.hands ? ' checked' : ''}> <span>Mains et pistolet (la caméra suit vos mains)</span></label>` +
+    `<label class="set chk"><input id="s-pip" type="checkbox"${S.pip ? ' checked' : ''}> <span>Petite vidéo de la caméra en bas à droite</span></label>`;
   $('#s-hands').addEventListener('change', e => { S.hands = e.target.checked; saveSet(); });
+  $('#s-pip').addEventListener('change', e => { S.pip = e.target.checked; saveSet(); });
   for (const [k, , , , , u] of SET_DEFS) $('#s-' + k).addEventListener('input', e => { S[k] = +e.target.value; $('#o-' + k).textContent = S[k] + u; saveSet(); if (k === 'ipd' && typeof drawUI === 'function') drawUI(); });
 }
 drawSets();
@@ -949,9 +951,9 @@ for (const [x, z, ry] of [[0, -H, 0], [0, H, Math.PI], [-H, 0, Math.PI / 2], [H,
 const eyeRT = new THREE.WebGLRenderTarget(2, 2, { samples: 2, colorSpace: THREE.SRGBColorSpace });
 const eyeCams = [new THREE.PerspectiveCamera(85, 1, .05, 420), new THREE.PerspectiveCamera(85, 1, .05, 420)];
 const post = new THREE.ShaderMaterial({
-  uniforms: { tex: { value: eyeRT.texture }, rot: { value: 0 }, k1: { value: 0 }, k2: { value: 0 }, shift: { value: 0 }, asp: { value: 1 }, fade: { value: 0 } },
+  uniforms: { tex: { value: eyeRT.texture }, cam: { value: null }, camOn: { value: 0 }, rot: { value: 0 }, k1: { value: 0 }, k2: { value: 0 }, shift: { value: 0 }, asp: { value: 1 }, fade: { value: 0 } },
   vertexShader: 'uniform float rot;varying vec2 vUv;void main(){vUv=uv;float c=cos(rot),s=sin(rot);gl_Position=vec4(c*position.x-s*position.y,s*position.x+c*position.y,0.,1.);}',
-  fragmentShader: `uniform sampler2D tex;uniform float k1,k2,shift,asp,fade;varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tex,cam;uniform float k1,k2,shift,asp,fade,camOn,rot;varying vec2 vUv;
 void main(){
   float eye=vUv.x<.5?0.:1.;
   vec2 e=vec2(fract(vUv.x*2.),vUv.y);
@@ -961,7 +963,15 @@ void main(){
   vec2 q=p*(1.+k1*r2+k2*r2*r2)/(1.+k1+k2);
   q.x/=asp;vec2 s=q*.5+.5;
   if(s.x<0.||s.x>1.||s.y<0.||s.y>1.){gl_FragColor=vec4(0.,0.,0.,1.);}
-  else{vec3 col=texture2D(tex,vec2((s.x+eye)*.5,s.y)).rgb;gl_FragColor=vec4(mix(col,vec3(.06),fade),1.);}
+  else{vec3 col=mix(texture2D(tex,vec2((s.x+eye)*.5,s.y)).rgb,vec3(.06),fade);
+    if(camOn>.5){ // petite vidéo de la caméra, en bas à droite (16:9), avec un liseré
+      float w=.3,h=w*asp*9./16.,b=.006;vec2 o=vec2(.62,.1),r=(s-o)/vec2(w,h);
+      if(s.x>o.x-b&&s.x<o.x+w+b&&s.y>o.y-b*asp&&s.y<o.y+h+b*asp){
+        if(r.x>=0.&&r.x<=1.&&r.y>=0.&&r.y<=1.){vec2 q=r-.5;float c=cos(rot),sn=sin(rot);vec2 t=vec2(c*q.x-sn*q.y,sn*q.x+c*q.y)+.5;col=pow(texture2D(cam,t).rgb,vec3(2.2));}
+        else col=vec3(.85);
+      }
+    }
+    gl_FragColor=vec4(col,1.);}
   #include <colorspace_fragment>
 }`,
   depthTest: false, depthWrite: false,
@@ -1185,24 +1195,44 @@ function loadHands() {
 // copie réduite de l'image caméra (texture WebGL opaque) pour la détection
 const CW = 448, CH = 252, camPix = new Uint8Array(CW * CH * 4);
 let camGL = null;
-function grabCamera(gl, glTex) {
+function camProg(gl) {
   if (!camGL) {
     const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return s; };
     const pr = gl.createProgram();
     gl.attachShader(pr, sh(gl.VERTEX_SHADER, '#version 300 es\nout vec2 uv;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));uv=p;gl_Position=vec4(p*2.-1.,0.,1.);}'));
-    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, '#version 300 es\nprecision mediump float;uniform sampler2D t;in vec2 uv;out vec4 c;void main(){c=texture(t,vec2(uv.x,1.-uv.y));}'));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, '#version 300 es\nprecision mediump float;uniform sampler2D t;uniform float f;in vec2 uv;out vec4 c;void main(){c=texture(t,vec2(uv.x,mix(uv.y,1.-uv.y,f)));}'));
     gl.linkProgram(pr);
     const tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, CW, CH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tx, 0);
-    camGL = { pr, fb, vao: gl.createVertexArray(), loc: gl.getUniformLocation(pr, 't') };
+    camGL = { pr, fb, vao: gl.createVertexArray(), loc: gl.getUniformLocation(pr, 't'), fl: gl.getUniformLocation(pr, 'f') };
   }
-  gl.bindFramebuffer(gl.FRAMEBUFFER, camGL.fb); gl.viewport(0, 0, CW, CH);
+  return camGL;
+}
+function camDraw(gl, glTex, fb, w, h, flip) {
+  const P = camProg(gl);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h);
   for (const c of [gl.DEPTH_TEST, gl.BLEND, gl.SCISSOR_TEST, gl.CULL_FACE, gl.STENCIL_TEST]) gl.disable(c);
   gl.colorMask(true, true, true, true);
-  gl.useProgram(camGL.pr); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, glTex); gl.uniform1i(camGL.loc, 0);
-  gl.bindVertexArray(camGL.vao); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.useProgram(P.pr); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, glTex); gl.uniform1i(P.loc, 0); gl.uniform1f(P.fl, flip ? 1 : 0);
+  gl.bindVertexArray(P.vao); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
+}
+// petite vidéo de la caméra (en bas à droite de chaque œil) : copie de l'image caméra dans une texture du jeu, à chaque image
+const pipRT = new THREE.WebGLRenderTarget(384, 216, { depthBuffer: false });
+let pipInit = false, pipOn = false;
+function copyCamera(frame, pose) {
+  const view = pose.views[0]; if (!view || !view.camera) return;
+  const session = renderer.xr.getSession(), gl = renderer.getContext();
+  camBinding = renderer.xr.getBinding() || camBinding || new XRWebGLBinding(session, gl);
+  let tex = null; try { tex = camBinding.getCameraImage(view.camera); } catch (e) {}
+  if (!tex) return;
+  if (!pipInit) { renderer.initRenderTarget(pipRT); pipInit = true; }
+  camDraw(gl, tex, renderer.properties.get(pipRT).__webglFramebuffer, 384, 216, false);
+  renderer.resetState(); pipOn = true;
+}
+function grabCamera(gl, glTex) {
+  camProg(gl);
+  camDraw(gl, glTex, camGL.fb, CW, CH, true);
   gl.readPixels(0, 0, CW, CH, gl.RGBA, gl.UNSIGNED_BYTE, camPix);
-  gl.bindVertexArray(null);
   renderer.resetState();
   return new ImageData(new Uint8ClampedArray(camPix.buffer), CW, CH);
 }
@@ -1472,7 +1502,7 @@ $('#pv').addEventListener('click', () => {
 // --- VR (WebXR, session « immersive-ar » pour le suivi 6DoF par la caméra) ---
 let needCal = false, lastSel = 0, lost = false;
 const headM = new THREE.Matrix4(), _hp = new V3(), _rz = new THREE.Matrix4();
-let headSpeed = 0; // vitesse de rotation de la tête (rad/s), lissée
+let headSpeed = 0, camOnXR = false; // vitesse de rotation de la tête (rad/s), lissée
 const smoothP = new V3(), smoothQ = new THREE.Quaternion(), _rq = new THREE.Quaternion(), _rs = new V3(); let smoothOk = false, rotOk = false;
 let roll = 0; // rotation de l'image (0, ±90°, 180°) pour garder la scène horizontale
 function calibrate(m) {
@@ -1492,11 +1522,11 @@ async function startXR() {
       session = await navigator.xr.requestSession('immersive-ar', S.hands ? {
         optionalFeatures: ['camera-access', 'depth-sensing'],
         depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] },
-      } : {});
+      } : { optionalFeatures: S.pip ? ['camera-access'] : [] });
     } catch (e) { // navigateur sans profondeur : on repart sans elle
-      session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: S.hands ? ['camera-access'] : [] });
+      session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: S.hands || S.pip ? ['camera-access'] : [] });
     }
-    const feats = [...(session.enabledFeatures || [])], camOn = feats.includes('camera-access');
+    const feats = [...(session.enabledFeatures || [])], camOn = feats.includes('camera-access'); camOnXR = camOn; pipOn = false;
     depthOn = feats.includes('depth-sensing') && session.depthUsage !== 'gpu-optimized';
     // three.js lit la profondeur côté GPU s'il voit « depth-sensing » : on la lui cache, on la lit nous-mêmes côté CPU
     if (feats.includes('depth-sensing')) try { Object.defineProperty(session, 'enabledFeatures', { value: feats.filter(f => f !== 'depth-sensing') }); } catch (e) { depthOn = false; }
@@ -1504,7 +1534,7 @@ async function startXR() {
     await renderer.xr.setSession(session);
     mode = 'xr'; needCal = true; roll = 0; smoothOk = rotOk = false; $('#menu').hidden = true;
     handMode = !S.hands ? 'off' : camOn || depthOn ? 'camera' : 'rest';
-    if (camOn) loadHands().then(() => { if (!landmarker && !depthOn) handMode = 'rest'; });
+    if (camOn && S.hands) loadHands().then(() => { if (!landmarker && !depthOn) handMode = 'rest'; });
     session.addEventListener('select', () => { const t = performance.now(); if (t - lastSel < 350) needCal = true; else if (!uiTap() && handMode !== 'off') fire(); lastSel = t; });
     session.addEventListener('end', () => { showMenu(); });
   } catch (err) {
@@ -1549,6 +1579,7 @@ function xrFrame(frame, dt) {
   headMap.setFromMatrixPosition(headM).applyMatrix4(_inv);
   updateWorld(dt);
   const now = performance.now();
+  if (pose && camOnXR && S.pip) copyCamera(frame, pose);
   if (pose && handMode === 'camera') {
     if (depthOn) trackDepth(frame, pose, now); trackHands(frame, pose, now);
     // tête en mouvement : la caméra voit mal le bras (image floue, profondeur en recalcul), on garde l'arme affichée
@@ -1563,9 +1594,9 @@ function xrFrame(frame, dt) {
   // écran en portrait (ou retourné) : image stéréo calculée en paysage puis tournée de l'angle « roll »
   const side = Math.abs(Math.sin(roll)) > .5, Wl = side ? xrRT.height : xrRT.width, Hl = side ? xrRT.width : xrRT.height;
   renderStereo(headM, Wl, Hl, fade);
-  post.uniforms.rot.value = roll;
+  post.uniforms.rot.value = roll; post.uniforms.camOn.value = pipOn && S.pip ? 1 : 0; post.uniforms.cam.value = pipRT.texture;
   renderer.setRenderTarget(xrRT); renderer.render(postScene, postCam);
-  post.uniforms.rot.value = 0;
+  post.uniforms.rot.value = 0; post.uniforms.camOn.value = 0;
   renderer.xr.enabled = true;
 }
 
