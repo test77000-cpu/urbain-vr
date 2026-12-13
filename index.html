@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 20 · téléportation et carte</p>
+  <p class="small" id="ver">Version 21 · arme dès qu'un objet est à moins d'1 m</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1208,6 +1208,21 @@ function grabCamera(gl, glTex) {
   renderer.resetState();
   return new ImageData(new Uint8ClampedArray(camPix.buffer), CW, CH);
 }
+// objet à moins d'un mètre devant la caméra (votre bras) d'après la carte de profondeur d'ARCore → l'arme apparaît
+let depthOn = false, lastDepth = 0, nearCount = 0;
+function trackDepth(frame, pose, now) {
+  if (now - lastDepth < 100) return; lastDepth = now;
+  const view = pose.views[0]; let di = null;
+  try { di = frame.getDepthInformation(view); } catch (e) { return; }
+  if (!di) return;
+  let near = 0;
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 7; j++) {
+    let d; try { d = di.getDepthInMeters(.1 + i * .1, .2 + j * .11); } catch (e) { continue; }
+    if (d > .05 && d < 1) near++;
+  }
+  nearCount = near;
+  if (near >= 3) hands.R.camSeen = now;   // au moins 3 points sur 63 à moins d'un mètre
+}
 function trackHands(frame, pose, now) {
   if (!landmarker || now - lastDet < (now - hands.R.camSeen < 1500 ? 500 : 200)) return;
   const view = pose.views[0]; if (!view || !view.camera) return;
@@ -1457,12 +1472,24 @@ async function startXR() {
   $('#xrmsg').textContent = '';
   try {
     audio();
-    const session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: S.hands ? ['camera-access'] : [] });
+    let session;
+    try {
+      session = await navigator.xr.requestSession('immersive-ar', S.hands ? {
+        optionalFeatures: ['camera-access', 'depth-sensing'],
+        depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] },
+      } : {});
+    } catch (e) { // navigateur sans profondeur : on repart sans elle
+      session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: S.hands ? ['camera-access'] : [] });
+    }
+    const feats = [...(session.enabledFeatures || [])], camOn = feats.includes('camera-access');
+    depthOn = feats.includes('depth-sensing') && session.depthUsage !== 'gpu-optimized';
+    // three.js lit la profondeur côté GPU s'il voit « depth-sensing » : on la lui cache, on la lit nous-mêmes côté CPU
+    if (feats.includes('depth-sensing')) try { Object.defineProperty(session, 'enabledFeatures', { value: feats.filter(f => f !== 'depth-sensing') }); } catch (e) { depthOn = false; }
     renderer.xr.setReferenceSpaceType('local');
     await renderer.xr.setSession(session);
     mode = 'xr'; needCal = true; roll = 0; smoothOk = rotOk = false; $('#menu').hidden = true;
-    handMode = !S.hands ? 'off' : (session.enabledFeatures || []).includes('camera-access') ? 'camera' : 'rest';
-    if (handMode === 'camera') loadHands().then(() => { if (!landmarker) handMode = 'rest'; });
+    handMode = !S.hands ? 'off' : camOn || depthOn ? 'camera' : 'rest';
+    if (camOn) loadHands().then(() => { if (!landmarker && !depthOn) handMode = 'rest'; });
     session.addEventListener('select', () => { const t = performance.now(); if (t - lastSel < 350) needCal = true; else if (!uiTap() && handMode !== 'off') fire(); lastSel = t; });
     session.addEventListener('end', () => { showMenu(); });
   } catch (err) {
@@ -1506,7 +1533,7 @@ function xrFrame(frame, dt) {
   headMap.setFromMatrixPosition(headM).applyMatrix4(_inv);
   updateWorld(dt);
   const now = performance.now();
-  if (pose && handMode === 'camera') trackHands(frame, pose, now);
+  if (pose && handMode === 'camera') { if (depthOn) trackDepth(frame, pose, now); trackHands(frame, pose, now); }
   updateUI(headM, dt);
   if (handMode === 'off') { hands.L.g.visible = hands.R.g.visible = gun.visible = false; arms.forEach(A => A.g.visible = false); } else { updateHands(now, headM); updateGun(now, dt); }
   const target = lost ? .85 : insideSolid(headMap) ? .75 : 0;
