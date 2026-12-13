@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" translate="no" class="notranslate">
 <head>
 <meta charset="utf-8">
+<meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quartier VR</title>
 <meta name="claude:search" content="Jeu de réalité virtuelle pour smartphone placé dans un casque : un carrefour urbain de 25 × 25 mètres que l'on parcourt en marchant réellement, la position étant suivie par la caméra du téléphone. Rues, ruelles pavées, trottoirs, passages piétons, voitures qui circulent et passants animés, trois immeubles à deux étages, une tour de dix étages et une épicerie au rez-de-chaussée dans laquelle on entre. Mode aperçu à l'écran au clavier, à la souris ou au doigt.">
@@ -67,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 18 · secousses des pas filtrées</p>
+  <p class="small" id="ver">Version 19 · voitures jamais bloquées, sans traduction</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -808,6 +809,10 @@ function updateTraffic(dt, agents) {
     }
     if (inBox && (lock.axis === null || lock.axis === ln.axis)) { lock.axis = ln.axis; lock.ids.add(c.cid); }
     if (c.u - c.hl > EXIT && lock.ids.delete(c.cid) && !lock.ids.size) lock.axis = null;
+    // bloquée plus de 10 s : elle repart quand même, au pas, sans tenir compte de ce qui la bloque
+    c.stuck = c.v < .3 && target < .5 && !(c.force > 0) ? (c.stuck || 0) + dt : 0;
+    if (c.stuck > 10) { c.force = 4; c.stuck = 0; }
+    if (c.force > 0) { c.force -= dt; target = Math.max(target, 3.5); }
     c.v += Math.max(-9 * dt, Math.min(3 * dt, target - c.v));
     c.u += c.v * dt;
     if (c.u > LOOP) { c.u -= 2 * LOOP; if (lock.ids.delete(c.cid) && !lock.ids.size) lock.axis = null; }
