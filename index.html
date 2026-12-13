@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 25 · l'arme reste quand on bouge la tête</p>
+  <p class="small" id="ver">Version 26 · téléportation hors de la zone</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1330,15 +1330,20 @@ mapCam.position.set(0, 80, 0); mapCam.up.set(0, 0, -1); mapCam.lookAt(0, 0, 0); 
 const mapUI = new THREE.Group(); mapUI.visible = false; scene.add(mapUI);
 const mapFrame = new THREE.Mesh(new THREE.PlaneGeometry(MAP_S + .04, MAP_S + .13), uiMat({ color: 0x0e141c, opacity: .92 })); mapFrame.position.y = -.035; mapFrame.renderOrder = 10; mapUI.add(mapFrame);
 const mapPlane = new THREE.Mesh(new THREE.PlaneGeometry(MAP_S, MAP_S), uiMat({ map: mapRT.texture })); mapPlane.renderOrder = 11; mapUI.add(mapPlane);
-{ // limite de la zone jouable (25 × 25 m) en rouge
-  const h = H / MAP_E * MAP_S / 2, sq = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([new V3(-h, -h, .003), new V3(h, -h, .003), new V3(h, h, .003), new V3(-h, h, .003)]), new THREE.LineBasicMaterial({ color: 0xff3b30, depthTest: false, transparent: true }));
-  sq.renderOrder = 12; mapPlane.add(sq);
-}
 const dotG = new THREE.CircleGeometry(.011, 24);
 const meDot = new THREE.Mesh(dotG, uiMat({ color: 0x2f8cff })); meDot.renderOrder = 13; mapUI.add(meDot);
 const meDir = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([new V3(-.008, .008, 0), new V3(.008, .008, 0), new V3(0, .03, 0)]), uiMat({ color: 0x2f8cff, side: THREE.DoubleSide })); meDot.add(meDir);
 const aim = new THREE.Mesh(new THREE.RingGeometry(.011, .017, 24), uiMat({ color: 0xffcf3a })); aim.renderOrder = 14; aim.visible = false; mapUI.add(aim);
 const mapClose = makeBtn('Fermer', .16, .06, false, 130); mapClose.position.set(0, -MAP_S / 2 - .045, 0); mapClose.userData.act = () => closeMap(); mapUI.add(mapClose);
+// pas de téléportation sur un toit : un rayon vertical touche-t-il quelque chose de haut (immeuble) à cet endroit ?
+const roofRay = new THREE.Raycaster(); let roofTargets = null;
+function onRoof(x, z) {
+  if (!roofTargets) { roofTargets = []; world.traverse(m => { if (m.isMesh && !m.isInstancedMesh && m.material !== blobM && m.material !== pedMat && !bounds.includes(m) && !cars.includes(m.parent) && !decals.includes(m)) roofTargets.push(m); }); }
+  roofRay.set(world.localToWorld(_rr.set(x, 80, z)), _rd.set(0, -1, 0).transformDirection(world.matrixWorld));
+  const h = roofRay.intersectObjects(roofTargets, false)[0];
+  return !!h && world.worldToLocal(h.point).y > 5;
+}
+const _rr = new V3(), _rd = new V3();
 let mapDirty = false, mapAim = null, uiShown = false;
 const toMap = (x, z, out) => out.set(x / MAP_E * MAP_S / 2, -z / MAP_E * MAP_S / 2, .002);
 function openMap() {
@@ -1370,7 +1375,7 @@ function updateUI(headMatrix, dt) {
     if (hit && hit.object === mapClose) uiHover = mapClose;
     else if (hit && hit.object === mapPlane) {
       const p = mapPlane.worldToLocal(hit.point.clone()), x = p.x / (MAP_S / 2) * MAP_E, z = -p.y / (MAP_S / 2) * MAP_E;
-      const ok = Math.abs(x) < H - .3 && Math.abs(z) < H - .3 && !insideSolid(_um.set(x, 1, z));
+      const ok = Math.abs(x) < MAP_E - .5 && Math.abs(z) < MAP_E - .5 && !insideSolid(_um.set(x, 1, z)) && !onRoof(x, z);
       aim.visible = true; aim.position.set(p.x, p.y, .004); aim.material.color.setHex(ok ? 0xffcf3a : 0xff4030);
       if (ok) mapAim = { x, z };
     } else aim.visible = false;
@@ -1407,7 +1412,7 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, fal
 
 function collide(x, z) {
   const r = .25;
-  if (Math.abs(x) > H - .2 || Math.abs(z) > H - .2) return true;
+  if (Math.abs(x) > 19 || Math.abs(z) > 19) return true;
   for (const s of solids.concat(dynSolids)) if (s.y1 > .3 && x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) return true;
   return false;
 }
