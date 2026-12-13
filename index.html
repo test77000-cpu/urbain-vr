@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 29 · vidéo de la caméra avec diagnostic</p>
+  <p class="small" id="ver">Version 30 · vidéo de la caméra en haut à droite</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -102,7 +102,7 @@ function drawSets() {
   $('#sets').innerHTML = SET_DEFS.map(([k, l, a, b, st, u]) =>
     `<label class="set"><span>${l}</span><output id="o-${k}">${S[k]}${u}</output><input id="s-${k}" type="range" min="${a}" max="${b}" step="${st}" value="${S[k]}"></label>`).join('') +
     `<label class="set chk"><input id="s-hands" type="checkbox"${S.hands ? ' checked' : ''}> <span>Mains et pistolet (la caméra suit vos mains)</span></label>` +
-    `<label class="set chk"><input id="s-pip" type="checkbox"${S.pip ? ' checked' : ''}> <span>Petite vidéo de la caméra en bas à droite</span></label>`;
+    `<label class="set chk"><input id="s-pip" type="checkbox"${S.pip ? ' checked' : ''}> <span>Petite vidéo de la caméra en haut à droite</span></label>`;
   $('#s-hands').addEventListener('change', e => { S.hands = e.target.checked; saveSet(); });
   $('#s-pip').addEventListener('change', e => { S.pip = e.target.checked; saveSet(); });
   for (const [k, , , , , u] of SET_DEFS) $('#s-' + k).addEventListener('input', e => { S[k] = +e.target.value; $('#o-' + k).textContent = S[k] + u; saveSet(); if (k === 'ipd' && typeof drawUI === 'function') drawUI(); });
@@ -964,8 +964,8 @@ void main(){
   q.x/=asp;vec2 s=q*.5+.5;
   if(s.x<0.||s.x>1.||s.y<0.||s.y>1.){gl_FragColor=vec4(0.,0.,0.,1.);}
   else{vec3 col=mix(texture2D(tex,vec2((s.x+eye)*.5,s.y)).rgb,vec3(.06),fade);
-    if(camOn>.5){ // petite vidéo de la caméra, en bas à droite (16:9), avec un liseré
-      float w=.3,h=w*asp*9./16.,b=.006;vec2 o=vec2(.62,.1),r=(s-o)/vec2(w,h);
+    if(camOn>.5){ // petite vidéo de la caméra, en haut à droite (16:9), avec un liseré
+      float w=.3,h=w*asp*9./16.,b=.006;vec2 o=vec2(.62,.9-h),r=(s-o)/vec2(w,h);
       if(s.x>o.x-b&&s.x<o.x+w+b&&s.y>o.y-b*asp&&s.y<o.y+h+b*asp){
         if(r.x>=0.&&r.x<=1.&&r.y>=0.&&r.y<=1.){vec2 q=r-.5;float c=cos(rot),sn=sin(rot);vec2 t=vec2(c*q.x-sn*q.y,sn*q.x+c*q.y)+.5;col=pow(texture2D(cam,t).rgb,vec3(2.2));}
         else col=vec3(.85);
@@ -1216,7 +1216,7 @@ function camDraw(gl, glTex, fb, w, h, flip) {
   gl.useProgram(P.pr); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, glTex); gl.uniform1i(P.loc, 0); gl.uniform1f(P.fl, flip ? 1 : 0);
   gl.bindVertexArray(P.vao); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
 }
-// petite vidéo de la caméra (en bas à droite de chaque œil) : copie de l'image caméra dans une texture du jeu, à chaque image
+// petite vidéo de la caméra (en haut à droite de chaque œil) : copie de l'image caméra dans une texture du jeu, à chaque image
 const pipRT = new THREE.WebGLRenderTarget(384, 216, { depthBuffer: false });
 let pipInit = false, pipOn = false, pipLast = 0, camStatus = '';
 // quand l'image manque, le cadre affiche la raison (diagnostic)
