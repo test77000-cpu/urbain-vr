@@ -67,7 +67,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 15 · scène toujours horizontale</p>
+  <p class="small" id="ver">Version 16 · bras jusqu'aux épaules, arme plus réactive</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1176,11 +1176,11 @@ function loadHands() {
   return mpLoading = mpLoading || (async () => {
     const { FilesetResolver, HandLandmarker } = await import(MP + '/vision_bundle.mjs');
     const fs = await FilesetResolver.forVisionTasks(MP + '/wasm');
-    landmarker = await HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5 });
+    landmarker = await HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .2, minHandPresenceConfidence: .2, minTrackingConfidence: .2 });
   })().catch(e => { console.warn('Suivi des mains indisponible :', e); landmarker = null; });
 }
 // copie réduite de l'image caméra (texture WebGL opaque) pour la détection
-const CW = 320, CH = 180, camPix = new Uint8Array(CW * CH * 4);
+const CW = 448, CH = 252, camPix = new Uint8Array(CW * CH * 4);
 let camGL = null;
 function grabCamera(gl, glTex) {
   if (!camGL) {
@@ -1204,7 +1204,7 @@ function grabCamera(gl, glTex) {
   return new ImageData(new Uint8ClampedArray(camPix.buffer), CW, CH);
 }
 function trackHands(frame, pose, now) {
-  if (!landmarker || now - lastDet < 140) return;
+  if (!landmarker || now - lastDet < 100) return;
   const view = pose.views[0]; if (!view || !view.camera) return;
   const session = renderer.xr.getSession(), gl = renderer.getContext();
   camBinding = renderer.xr.getBinding() || camBinding || new XRWebGLBinding(session, gl);
@@ -1225,14 +1225,35 @@ const SUPPORT = (() => {
 })();
 let handMode = 'rest'; // 'camera' : mains vues par la caméra ; 'rest' : main droite et pistolet toujours affichés
 function showHand(r) { if (r.model) driveHand(r.model, r.P); else drawHand(r); }
+// bras : de la manche de chaque main jusqu'à l'épaule (repère de la tête), coude calculé (deux segments de 30 cm)
+const armMat = new THREE.MeshStandardMaterial({ color: 0x1a2236, roughness: .85 });
+const arms = [-1, 1].map(sx => {
+  const g = new THREE.Group(); g.visible = false; scene.add(g);
+  const fore = new THREE.Mesh(new THREE.CylinderGeometry(.044, .036, 1, 18, 1, true).translate(0, .5, 0), armMat);
+  const up = new THREE.Mesh(new THREE.CylinderGeometry(.052, .046, 1, 18, 1, true).translate(0, .5, 0), armMat);
+  const elbow = new THREE.Mesh(new THREE.SphereGeometry(.047, 16, 12), armMat), sh = new THREE.Mesh(new THREE.SphereGeometry(.055, 16, 12), armMat);
+  for (const m of [fore, up, elbow, sh]) { m.frustumCulled = false; g.add(m); }
+  return { g, fore, up, elbow, sh, sx };
+});
+const _aS = new V3(), _aW = new V3(), _aE = new V3(), _aD = new V3(), _aP = new V3(), _aQ = new THREE.Quaternion(), UPA = new V3(0, 1, 0);
+function seg(m, a, b) { _aD.subVectors(b, a); m.position.copy(a); m.scale.set(1, _aD.length(), 1); m.quaternion.setFromUnitVectors(UPA, _aD.normalize()); }
+function drawArm(A, P, headMatrix) {
+  _aW.subVectors(P[0], P[9]).normalize(); _aW.multiplyScalar(.12).add(P[0]);         // fond de la manche
+  _aS.set(A.sx * .19, -.27, .03).applyMatrix4(headMatrix);                            // épaule
+  const L = .3, d = Math.min(_aD.subVectors(_aW, _aS).length(), 2 * L - .001), dir = _aD.normalize().clone();
+  _aP.set(A.sx * .6, -1, .3).transformDirection(headMatrix); _aP.addScaledVector(dir, -_aP.dot(dir)).normalize(); // coude vers le bas et l'extérieur
+  _aE.copy(_aS).addScaledVector(dir, d / 2).addScaledVector(_aP, Math.sqrt(Math.max(0, L * L - d * d / 4)));
+  seg(A.up, _aS, _aE); seg(A.fore, _aE, _aW); A.elbow.position.copy(_aE); A.sh.position.copy(_aS); A.g.visible = true;
+}
 function updateHands(now, headMatrix) {
   const R = hands.R, Lh = hands.L;
   // mains vues par la caméra (ou pas de caméra) : les deux mains fixes tiennent l'arme à bout de bras, canon vers l'avant
-  const on = handMode === 'rest' || now - R.camSeen < 400;
+  const on = handMode === 'rest' || now - R.camSeen < 1500; // reste affichée 1,5 s après la dernière main vue
   R.g.visible = Lh.g.visible = gun.visible = on;
-  if (!on) return;
+  if (!on) { arms.forEach(A => A.g.visible = false); return; }
   restHand(headMatrix); showHand(R); gunInHand(R.P); gun.updateMatrixWorld();
   Lh.P.forEach((p, j) => p.copy(SUPPORT[j]).applyMatrix4(gun.matrixWorld)); showHand(Lh);
+  drawArm(arms[0], Lh.P, headMatrix); drawArm(arms[1], R.P, headMatrix);
 }
 
 /* ---------- Réglage dans la scène : écart des yeux (regarder vers le bas, viser − ou + du regard, toucher l'écran) ---------- */
@@ -1397,7 +1418,7 @@ function xrFrame(frame, dt) {
   const now = performance.now();
   if (pose && handMode === 'camera') trackHands(frame, pose, now);
   updateUI(headM, dt);
-  if (handMode === 'off') hands.L.g.visible = hands.R.g.visible = gun.visible = false; else { updateHands(now, headM); updateGun(now, dt); }
+  if (handMode === 'off') { hands.L.g.visible = hands.R.g.visible = gun.visible = false; arms.forEach(A => A.g.visible = false); } else { updateHands(now, headM); updateGun(now, dt); }
   const target = lost ? .85 : insideSolid(headMap) ? .75 : 0;
   fade += (target - fade) * Math.min(1, dt * 4);
   renderer.xr.enabled = false;
@@ -1424,7 +1445,7 @@ renderer.setAnimationLoop((t, frame) => {
   updateWorld(dt);
   const now = performance.now();
   if (mode === 'preview') { handMode = 'rest'; updateHands(now, cam.matrixWorld); updateGun(now, dt); updateUI(cam.matrixWorld, dt); }
-  else { hands.L.g.visible = hands.R.g.visible = gun.visible = ipdUI.visible = false; }
+  else { hands.L.g.visible = hands.R.g.visible = gun.visible = ipdUI.visible = false; arms.forEach(A => A.g.visible = false); }
   // toujours en vue stéréo : image gauche + image droite
   const sz = renderer.getDrawingBufferSize(_sz);
   renderStereo(cam.matrixWorld, sz.x, sz.y, mode === 'preview' && insideSolid(headMap) ? .75 : 0);
