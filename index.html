@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quartier VR</title>
-<meta name="claude:search" content="Jeu de réalité virtuelle pour smartphone placé dans un casque : un carrefour urbain de 25 × 25 mètres que l'on parcourt en marchant réellement, la position étant suivie par la caméra du téléphone. Rues, trottoirs, passages piétons, trois immeubles à deux étages, une tour de dix étages et une épicerie au rez-de-chaussée dans laquelle on entre. Mode aperçu à l'écran au clavier, à la souris ou au doigt.">
+<meta name="claude:search" content="Jeu de réalité virtuelle pour smartphone placé dans un casque : un carrefour urbain de 25 × 25 mètres que l'on parcourt en marchant réellement, la position étant suivie par la caméra du téléphone. Rues, ruelles pavées, trottoirs, passages piétons, trois immeubles à deux étages, une tour de dix étages et une épicerie au rez-de-chaussée dans laquelle on entre. Mode aperçu à l'écran au clavier, à la souris ou au doigt.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;800&display=swap" rel="stylesheet">
 <style>
@@ -47,7 +47,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la ville…</p>
 <main id="menu">
   <h1>Quartier <span>VR</span></h1>
-  <p class="lead">Un carrefour de 25 × 25 m à parcourir à pied, téléphone dans le casque : trois immeubles à deux étages, une tour de dix étages et une épicerie au rez-de-chaussée où l'on peut entrer.</p>
+  <p class="lead">Un carrefour de 25 × 25 m à parcourir à pied, téléphone dans le casque : trois immeubles à deux étages, une tour de dix étages, deux ruelles pavées et une épicerie au rez-de-chaussée où l'on peut entrer.</p>
   <button id="go" class="primary" disabled>Entrer en VR – marcher pour de vrai</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
   <button id="pv">Aperçu à l'écran</button>
@@ -231,6 +231,14 @@ const sidewalkT = tex(512, 512, g => {
   g.strokeStyle = 'rgba(70,60,50,.35)'; g.lineWidth = 3;
   for (let i = 0; i <= 512; i += 128) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.moveTo(0, i); g.lineTo(512, i); g.stroke(); }
 });
+const cobbleT = tex(512, 512, g => {
+  g.fillStyle = '#4b4640'; g.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 512; y += 32) for (let x = -(y / 32 % 2) * 20; x < 512; x += 40) {
+    const c = 95 + rnd() * 45 | 0; g.fillStyle = `rgb(${c},${c - 6},${c - 14})`;
+    g.beginPath(); g.roundRect(x + 2, y + 2, 36, 28, 9); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(x + 8, y + 6, 18, 5);
+  }
+});
 const tileT = tex(512, 512, g => {
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) % 2 ? '#22262a' : '#ece6da'; g.fillRect(i * 128, j * 128, 128, 128); }
   g.strokeStyle = 'rgba(120,110,100,.6)'; g.lineWidth = 3;
@@ -250,6 +258,7 @@ const awningT = tex(256, 64, g => {
 const parts = new Map();
 function add(g, mat) { if (g.index) g = g.toNonIndexed(); if (!parts.has(mat)) parts.set(mat, []); parts.get(mat).push(g); }
 const UB = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
+const cyl = new THREE.CylinderGeometry(1, 1, 1, 12), ico = new THREE.IcosahedronGeometry(1, 1);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 function obj(geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) {
   const g = geo.clone();
@@ -342,17 +351,20 @@ function building(x0, x1, z0, z1, floors, st, o = {}) {
 building(-H, -SW, -H, -SW, 10, TOWER);
 blk(-H + .5, -SW - .5, GH + 30.4, GH + 32.4, -H + .5, -SW - .5, lam(0x8c9298)); // édicule technique
 building(SW, H, -H, -SW, 2, STYLES[0], { noGround: true, noSolid: true });          // immeuble de l'épicerie
-building(-H, -SW, SW, H, 2, STYLES[1]);
-building(SW, H, SW, 8.5, 2, STYLES[2]);
-building(SW, H, 8.5, H, 2, STYLES[3]);
+// Ruelles (2,2 m) : à l'ouest (sud-ouest) et au sud (sud-est), du carrefour jusqu'au bord de la scène
+const AL = [7.4, 9.6];
+building(-H, -SW, SW, AL[0], 2, STYLES[1]);
+building(-H, -SW, AL[1], H, 2, STYLES[4]);
+building(SW, AL[0], SW, H, 2, STYLES[2]);
+building(AL[1], H, SW, H, 2, STYLES[3]);
 // Décor au-delà de la zone : rangées le long des rues + quelques hauteurs à l'horizon
 for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-  for (const along of ['z', 'x']) {
+  for (const along of ['z', 'x']) for (const [c0, c1] of ((sz > 0 && ((sx < 0 && along === 'x') || (sx > 0 && along === 'z'))) ? [[SW, AL[0]], [AL[1], H]] : [[SW, H]])) {
     let a = H;
     while (a < 75) {
       const L = 6 + rnd() * 6, fl = 2 + Math.floor(rnd() * 4), st = pick(STYLES);
-      if (along === 'z') building(Math.min(sx * SW, sx * H), Math.max(sx * SW, sx * H), Math.min(sz * a, sz * (a + L)), Math.max(sz * a, sz * (a + L)), fl, st);
-      else building(Math.min(sx * a, sx * (a + L)), Math.max(sx * a, sx * (a + L)), Math.min(sz * SW, sz * H), Math.max(sz * SW, sz * H), fl, st);
+      if (along === 'z') building(Math.min(sx * c0, sx * c1), Math.max(sx * c0, sx * c1), Math.min(sz * a, sz * (a + L)), Math.max(sz * a, sz * (a + L)), fl, st);
+      else building(Math.min(sx * a, sx * (a + L)), Math.max(sx * a, sx * (a + L)), Math.min(sz * c0, sz * c1), Math.max(sz * c0, sz * c1), fl, st);
       a += L;
     }
   }
@@ -361,6 +373,39 @@ for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     building(cx - w / 2, cx + w / 2, cz - w / 2, cz + w / 2, 4 + Math.floor(rnd() * 9), rnd() < .3 ? TOWER : pick(STYLES));
   }
 }
+// sol pavé des ruelles + caniveau central
+const cobble = tmat(cobbleT, { polygonOffset: true, polygonOffsetFactor: -1 }), gutter = lam(0x2e2b28, { polygonOffset: true, polygonOffsetFactor: -2 });
+add(flat(-FAR, -SW, AL[0], AL[1], .006, 1.6), cobble); add(flat(-FAR, -SW, 8.42, 8.58, .01, 1), gutter);
+add(flat(AL[0], AL[1], SW, FAR, .006, 1.6), cobble); add(flat(8.42, 8.58, SW, FAR, .01, 1), gutter);
+// passage couvert : un bout d'immeuble enjambe l'entrée de la ruelle sud
+add(sides(AL[0], AL[1], SW, 6.6, GH, GH + 6, 3, FH, .5), STYLES[2].up);
+add(flat(AL[0], AL[1], SW, 6.6, GH, 2, true), lam(0xd9cdb8));
+add(flat(AL[0], AL[1], SW, 6.6, GH + 6, 4), roofM);
+blk(AL[0], AL[1], GH + 6, GH + 6.4, SW - .22, 6.6, STYLES[2].cor);
+blk(AL[0], AL[1], GH - .14, GH + .1, SW - .08, SW + .2, STYLES[2].cor);
+const alleyD = { pipe: lam(0x5d6166), bin: lam(0x2f5c48), binY: lam(0xc9a23a), crate: lam(0xa07a4c), pot: lam(0xb5643c), plant: lam(0x4f8a46, { flatShading: true }) };
+const wallLamp = (x, z, nx, nz) => { blk(x - .05 + nx * .15, x + .05 + nx * .15, 3.05, 3.1, z - .05 + nz * .15, z + .05 + nz * .15, poleM0); obj(UB, lampM0, x + nx * .3, 2.95, z + nz * .3, .22, .26, .22); };
+const poleM0 = lam(0x2b3a33), lampM0 = lam(0xfff2cc, { emissive: 0xffe6a8, emissiveIntensity: .5 });
+const bin = (x, z, m) => { blk(x - .3, x + .3, 0, 1.05, z - .3, z + .3, m); blk(x - .32, x + .32, 1.05, 1.12, z - .32, z + .32, dark0); solid(x - .3, x + .3, z - .3, z + .3, 1.1); };
+const dark0 = lam(0x2a2d30);
+const crates = (x, z) => { blk(x - .3, x + .3, 0, .4, z - .25, z + .25, alleyD.crate); blk(x - .28, x + .28, .4, .8, z - .23, z + .23, alleyD.crate); blk(x - .3, x + .3, .8, 1.2, z - .25, z + .25, alleyD.crate); solid(x - .3, x + .3, z - .25, z + .25, 1.2); };
+const pot = (x, z) => { obj(cyl, alleyD.pot, x, .25, z, .22, .5, .22); obj(ico, alleyD.plant, x, .75, z, .4, .45, .4, 0, rnd() * 3, 0); solid(x - .22, x + .22, z - .22, z + .22, 1); };
+// ruelle ouest (z entre 7,4 et 9,6)
+wallLamp(-7.2, AL[0], 0, 1); wallLamp(-10.8, AL[1], 0, -1);
+obj(cyl, alleyD.pipe, -8.2, 4.8, AL[1] - .06, .05, 9.6, .05); obj(cyl, alleyD.pipe, -11.3, 4.8, AL[0] + .06, .05, 9.6, .05);
+bin(-11.8, 7.8, alleyD.bin); bin(-11.8, 9.2, alleyD.binY); crates(-6.4, 9.25); pot(-5.0, 7.7); pot(-5.0, 9.3);
+blk(-9.03, -8.97, 4.55, 4.57, AL[0], AL[1], dark0); blk(-10.03, -9.97, 4.25, 4.27, AL[0], AL[1], dark0); // fils à linge
+const LINGE = ['#f6f1e6', '#3a7bd5', '#e46f9a', '#f2b33d', '#88b04b', '#ffffff', '#d8452c'];
+for (let i = 0; i < 6; i++) { panel(lam(pick(LINGE), { side: THREE.DoubleSide }), -9, 4.25 - rnd() * .15, AL[0] + .3 + i * .33, .28, .45 + rnd() * .3, Math.PI / 2); }
+for (let i = 0; i < 5; i++) { panel(lam(pick(LINGE), { side: THREE.DoubleSide }), -10, 3.95 - rnd() * .15, AL[0] + .4 + i * .38, .3, .5 + rnd() * .3, Math.PI / 2); }
+panel(tmat(signTex('RUELLE DU FOUR', '#1f3f86', '#ffffff', 512, 128, 'bold 50px Georgia, serif')), -SW + .02, 4.3, AL[0] - .8, 1.2, .3, Math.PI / 2);
+// ruelle sud (x entre 7,4 et 9,6)
+wallLamp(AL[0], 8.5, 1, 0); wallLamp(AL[1], 11.2, -1, 0);
+obj(cyl, alleyD.pipe, AL[0] + .06, 4.8, 10.3, .05, 9.6, .05);
+bin(9.1, 7.0, alleyD.bin); crates(7.8, 11.7); pot(9.2, 12.0); pot(7.8, 9.6);
+const bulbs = [];
+for (const z of [7.2, 8.9, 10.6, 12.2]) for (let i = 0; i <= 10; i++) { const t = i / 10; bulbs.push([AL[0] + t * 2.2, 4.4 - Math.sin(Math.PI * t) * .45, z + t * .8]); }
+panel(tmat(signTex('PASSAGE DES TANNEURS', '#1f3f86', '#ffffff', 512, 128, 'bold 40px Georgia, serif')), AL[1] + .9, 4.3, SW - .02, 1.4, .3, Math.PI);
 // plaques de rue
 const plaque = (txt) => tmat(signTex(txt, '#1f3f86', '#ffffff', 512, 128, 'bold 50px Georgia, serif'));
 panel(plaque('RUE DES LILAS'), -SW + .02, 4.6, -SW - .5 - 0, 1.2, .3, Math.PI / 2);
@@ -467,7 +512,6 @@ panel(tmat(signTex('Ouvert 8h – 21h', '#ffffff', '#1f4a3a', 512, 128, 'bold 52
 
 /* ---------- Mobilier urbain ---------- */
 const poleM = lam(0x2b3a33), lampM = lam(0xfff2cc, { emissive: 0xffe6a8, emissiveIntensity: .4 });
-const cyl = new THREE.CylinderGeometry(1, 1, 1, 12);
 function lamp(x, z, ax, az) {
   obj(cyl, poleM, x, 2.2, z, .07, 4.4, .07); obj(cyl, poleM, x, .2, z, .14, .4, .14);
   obj(UB, poleM, x + ax * .4, 4.35, z + az * .4, Math.abs(ax) * .8 + .06, .06, Math.abs(az) * .8 + .06);
@@ -476,7 +520,6 @@ function lamp(x, z, ax, az) {
 }
 for (const [x, z, ax, az] of [[-2.85, 7, 1, 0], [2.85, -11.5, -1, 0], [8.5, -2.85, 0, 1], [-9, 2.85, 0, -1], [2.85, 11.8, -1, 0], [-2.85, -22, 1, 0], [2.85, 24, -1, 0], [24, 2.85, 0, -1], [-26, -2.85, 0, 1]]) lamp(x, z, ax, az);
 const trunk = lam(0x5a4130), leaf = lam(0x3f7a45, { flatShading: true }), leaf2 = lam(0x58934f, { flatShading: true }), grate = lam(0x3a3a3a);
-const ico = new THREE.IcosahedronGeometry(1, 1);
 function tree(x, z) {
   obj(cyl, trunk, x, 1.4, z, .13, 2.8, .13);
   obj(ico, leaf, x, 3.4, z, 1.5, 1.3, 1.5, 0, rnd() * 3, 0); obj(ico, leaf2, x + .5, 3.0, z - .3, .9, .8, .9, rnd(), rnd() * 3, 0);
@@ -516,6 +559,8 @@ function instanced(geo, list, toMat) {
 }
 instanced(new THREE.BoxGeometry(1, 1, 1), prods, (p, M) => M.compose(new V3(p[0], p[1], p[2]), _q.identity(), new V3(p[3], p[4], p[5])));
 instanced(fruitGeo, fruits, (p, M) => M.compose(new V3(p[0], p[1], p[2]), _q.identity(), new V3(.05, .05, .05)));
+{ const bm = new THREE.InstancedMesh(new THREE.SphereGeometry(.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe2a0 }), bulbs.length), M = new THREE.Matrix4();
+  bulbs.forEach((b, i) => bm.setMatrixAt(i, M.makeTranslation(b[0], b[1], b[2]))); world.add(bm); }
 // portes automatiques coulissantes
 const doorPanels = [];
 const ouvertT = signTex('OUVERT', '#b8322a', '#ffffff', 256, 96, 'bold 56px Archivo, sans-serif');

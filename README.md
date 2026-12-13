@@ -6,6 +6,7 @@ par la caméra arrière du téléphone (WebXR + ARCore).
 
 - Carrefour de deux rues : trottoirs, passages piétons, lampadaires, arbres, voitures garées
 - Trois immeubles R+2 et une tour de 10 étages
+- Deux ruelles pavées du carrefour jusqu'au bord de la scène (ruelle du Four à l'ouest, passage des Tanneurs au sud, sous un porche)
 - Une épicerie au rez-de-chaussée, avec porte automatique, rayons, frigos et comptoir
 
 ## Jouer
