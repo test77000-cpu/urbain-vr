@@ -8,6 +8,8 @@ par la caméra arrière du téléphone (WebXR + ARCore).
 - Trois immeubles R+2 et une tour de 10 étages
 - Voitures qui circulent (elles s'arrêtent pour vous, les passants et au carrefour, et reviennent à l'autre bout de la rue) et passants animés sur les trottoirs, les passages piétons, les ruelles et dans l'épicerie
 - Des ruelles pavées qui communiquent toutes : un anneau de ruelles fait le tour du quartier et débouche sur les deux rues principales (ruelles des Potiers, du Puits, des Cordiers, des Vignes), rejoint par la ruelle du Four et le passage des Tanneurs (sous un porche)
+- La tour Horizon se visite : porte sur la rue, hall, ascenseur (boutons au regard : « Appeler » sur le palier, étages dans la cabine) qui dessert les 10 étages vitrés, avec vue sur le quartier et les collines
+- La caissière de l'épicerie : on lui parle au regard, elle va chercher l'article demandé dans les rayons et le pose sur le comptoir
 - La place des Muses, au sud-ouest : fontaine à vasque, statues grecques (Athéna, Apollon, Calliope), bancs
 - Une épicerie au rez-de-chaussée, avec porte automatique, rayons, frigos et comptoir
 

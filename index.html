@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 34 · parler à la caissière</p>
+  <p class="small" id="ver">Version 35 · tour visitable avec ascenseur</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -277,8 +277,10 @@ const awningT = tex(256, 64, g => {
 const NEAR = 22;
 const parts = new Map(), nearParts = new Map();
 let matN = 0;
+let tParts = null, tY = 0;   // si tParts : géométrie mise de côté (intérieur de la tour), décalée de tY en hauteur
 function add(g, mat) {
   if (g.index) g = g.toNonIndexed();
+  if (tParts) { if (tY) g.translate(0, tY, 0); if (!tParts.has(mat)) tParts.set(mat, []); tParts.get(mat).push(g); return; }
   g.computeBoundingBox(); const b = g.boundingBox;
   const near = b.min.x > -NEAR - .01 && b.max.x < NEAR + .01 && b.min.z > -NEAR - .01 && b.max.z < NEAR + .01;
   const P = near ? nearParts : parts;
@@ -524,7 +526,25 @@ function building(x0, x1, z0, z1, floors, st, o = {}) {
   return top;
 }
 // Zone jouable : tour au nord-ouest (R+10), immeubles R+2 ailleurs
-building(-H, -SW, -H, -SW, 10, TOWER);
+building(-H, -SW, -H, -SW, 10, TOWER, { noGround: true, noSolid: true });
+// La tour se visite : porte d'entrée sur la rue (façade est), hall, ascenseur, 10 étages vitrés
+const TW = { x0: -H, x1: -SW, z0: -H, z1: -SW, d0: -9.1, d1: -7.9, dh: 2.5 };
+const lvl = n => n === 0 ? 0 : GH + (n - 1) * FH + .1;   // hauteur du plancher de l'étage n
+{ // façades du hall (texture du rez-de-chaussée), découpées pour la porte
+  const P = [], N = [], U = [], uo = 1.3, x0 = TW.x0, x1 = TW.x1, z0 = TW.z0, z1 = TW.z1;
+  const q = (ax, az, bx, bz, y0, y1, nx, nz, ua, ub) => quad(P, N, U, [ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], [nx, 0, nz], [ua, y0 / GH], [ub, y0 / GH], [ub, y1 / GH], [ua, y1 / GH]);
+  q(x0, z1, x1, z1, 0, GH, 0, 1, uo, uo + 8 / 16);
+  const ue = z => uo + (z1 - z) / 16;
+  q(x1, z1, x1, TW.d1, 0, GH, 1, 0, ue(z1), ue(TW.d1)); q(x1, TW.d1, x1, TW.d0, TW.dh, GH, 1, 0, ue(TW.d1), ue(TW.d0)); q(x1, TW.d0, x1, z0, 0, GH, 1, 0, ue(TW.d0), ue(z0));
+  q(x1, z0, x0, z0, 0, GH, 0, -1, uo, uo + .5); q(x0, z0, x0, z1, 0, GH, -1, 0, uo, uo + .5);
+  add(mk(P, N, U), TOWER.gr);
+  const steel = lam(0x8f979e);
+  for (const z of [TW.d0, TW.d1]) blk(TW.x1 - .06, TW.x1 + .06, 0, TW.dh + .06, z - .06, z + .06, steel);
+  blk(TW.x1 - .06, TW.x1 + .06, TW.dh, TW.dh + .08, TW.d0 - .06, TW.d1 + .06, steel);
+  blk(TW.x1, TW.x1 + 1.2, 2.78, 2.9, TW.d0 - .5, TW.d1 + .5, lam(0x3b4248));               // auvent
+  panel(tmat(signTex('TOUR HORIZON', '#3b4248', '#f2f2ee', 512, 96, 'bold 54px system-ui, sans-serif')), TW.x1 + 1.21, 2.84, (TW.d0 + TW.d1) / 2, 2.2, .12, Math.PI / 2);
+  solid(x0, x1, z0, z0 + .15); solid(x0, x1, z1 - .15, z1); solid(x0, x0 + .15, z0, z1); solid(x1 - .15, x1, z0, TW.d0); solid(x1 - .15, x1, TW.d1, z1);
+}
 blk(-H + .5, -SW - .5, GH + 30.4, GH + 32.4, -H + .5, -SW - .5, lam(0x8c9298)); // édicule technique
 building(SW, H, -H, -SW, 2, STYLES[0], { noGround: true, noSolid: true });          // immeuble de l'épicerie
 // Ruelles (2,2 m) : à l'ouest (sud-ouest) et au sud (sud-est), du carrefour jusqu'au bord de la scène
@@ -676,6 +696,72 @@ const plaque = (txt) => tmat(signTex(txt, '#1f3f86', '#ffffff', 512, 128, 'bold 
 panel(plaque('RUE DES LILAS'), -SW + .02, 4.6, -SW - .5 - 0, 1.2, .3, Math.PI / 2);
 panel(plaque('AV. DU MARCHÉ'), -SW - .6, 4.6, -SW + .02, 1.2, .3, 0);
 panel(plaque('RUE DES LILAS'), SW - .02, 4.6, SW + .7, 1.2, .3, -Math.PI / 2);
+
+/* ---------- Intérieur de la tour (éclairage en temps réel) ---------- */
+const SHAFT = { x0: -9.6, x1: -7.4, z0: -9.6, z1: -7.4, c0: -9.5, c1: -7.5, door0: -9.0, door1: -8.0 };   // gaine d'ascenseur, cabine (c0..c1), porte
+const ROOF = GH + 10 * FH;
+tParts = new Map();
+{
+  const e = .02, x0 = TW.x0 + e, x1 = TW.x1 - e, z0 = TW.z0 + e, z1 = TW.z1 - e;
+  // fenêtres vues de l'intérieur : allège, grande vitre (transparente), linteau, meneaux alignés sur la façade
+  const winIn = tmat(tex(256, 256, g => {
+    g.fillStyle = '#e8e5df'; g.fillRect(0, 0, 256, 256); speckle(g, 256, 256, 2500, .04);
+    g.fillStyle = '#4a5157'; g.fillRect(0, 17, 256, 166); g.clearRect(6, 22, 118, 156); g.clearRect(132, 22, 118, 156);
+    g.fillStyle = '#d4d0c8'; g.fillRect(0, 183, 256, 8);                                     // tablette
+  }), { alphaTest: .5 });
+  const lobbyIn = tmat(tex(256, 256, g => {
+    g.fillStyle = '#d9d6cf'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#3e454b'; g.fillRect(0, 30, 256, 222); g.clearRect(5, 34, 246, 214);
+  }), { alphaTest: .5 });
+  const inner = (y0, y1, mat, bay, uo, skipDoor) => {   // 4 murs intérieurs, tournés vers l'intérieur
+    const P = [], N = [], U = [];
+    const w = (ax, az, bx, bz, nx, nz, ya = y0, yb = y1) => { const u0 = uo, L = Math.hypot(bx - ax, bz - az) / bay; quad(P, N, U, [ax, ya, az], [bx, ya, bz], [bx, yb, bz], [ax, yb, az], [nx, 0, nz], [u0, (ya - y0) / (y1 - y0)], [u0 + L, (ya - y0) / (y1 - y0)], [u0 + L, (yb - y0) / (y1 - y0)], [u0, (yb - y0) / (y1 - y0)]); };
+    w(x0, z0, x1, z0, 0, 1); w(x1, z1, x0, z1, 0, -1); w(x0, z1, x0, z0, 1, 0);
+    if (!skipDoor) w(x1, z0, x1, z1, -1, 0);
+    else { w(x1, z0, x1, TW.d0, -1, 0); w(x1, TW.d1, x1, z1, -1, 0); w(x1, TW.d0, x1, TW.d1, -1, 0, TW.dh, y1); }
+    add(mk(P, N, U), mat);
+  };
+  const slabM = lam(0xf1efea), floorM = tmat(tex(256, 256, g => { g.fillStyle = '#a98a63'; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 16; i++) { const c = 150 + rnd() * 40 | 0; g.fillStyle = `rgb(${c},${c * .8 | 0},${c * .58 | 0})`; g.fillRect(0, i * 16 + 1, 256, 14); } g.fillStyle = 'rgba(0,0,0,.25)'; for (let i = 0; i < 16; i++) g.fillRect(((i * 97) % 256), i * 16, 2, 16); }), { polygonOffset: true, polygonOffsetFactor: -2 });
+  const lightP = lam(0xffffff, { emissive: 0xfff3d6, emissiveIntensity: .9 }), shaftM = lam(0xd6d1c6);
+  const holed = (y, fn) => { fn(x0, x1, z0, SHAFT.z0, y); fn(x0, x1, SHAFT.z1, z1, y); fn(x0, SHAFT.x0, SHAFT.z0, SHAFT.z1, y); fn(SHAFT.x1, x1, SHAFT.z0, SHAFT.z1, y); };
+  // hall
+  inner(0, GH - .14, lobbyIn, 2, 0, true);
+  add(flat(x0, x1, z0, z1, .012, 1.6), tmat(slabT, { polygonOffset: true, polygonOffsetFactor: -3 }));
+  for (let n = 1; n <= 10; n++) {
+    const y = lvl(n);
+    inner(y - .1, y + FH - .1, winIn, 3, .5);
+    if (n > 1) holed(y, (a, b, c, d, yy) => blk(a, b, yy - .3, yy, c, d, slabM));
+    holed(y + .006, (a, b, c, d, yy) => add(flat(a, b, c, d, yy, 2.4), floorM));
+  }
+  for (let n = 0; n <= 10; n++) {   // plafonniers
+    const yc = n === 10 ? ROOF : n === 0 ? GH - .14 : lvl(n + 1) - .3;
+    for (const [x, z] of [[-11, -11], [-6, -11], [-11, -6], [-6, -6]]) blk(x - .5, x + .5, yc - .03, yc, z - .25, z + .25, lightP);
+  }
+  // gaine d'ascenseur (ouverte à chaque étage côté est)
+  blk(SHAFT.x0, SHAFT.c0, 0, ROOF, SHAFT.z0, SHAFT.z1, shaftM); blk(SHAFT.c0, SHAFT.c1, 0, ROOF, SHAFT.z0, SHAFT.c0, shaftM); blk(SHAFT.c0, SHAFT.c1, 0, ROOF, SHAFT.c1, SHAFT.z1, shaftM);
+  blk(SHAFT.c1, SHAFT.x1, 0, ROOF, SHAFT.z0, SHAFT.door0, shaftM); blk(SHAFT.c1, SHAFT.x1, 0, ROOF, SHAFT.door1, SHAFT.z1, shaftM);
+  const steel = lam(0x9aa2a8);
+  for (let n = 0; n <= 10; n++) {
+    const y = lvl(n), top = n === 10 ? ROOF : lvl(n + 1);
+    blk(SHAFT.c1, SHAFT.x1, y + 2.25, top, SHAFT.door0, SHAFT.door1, shaftM);
+    blk(SHAFT.x1, SHAFT.x1 + .04, y, y + 2.33, SHAFT.door0 - .08, SHAFT.door0, steel); blk(SHAFT.x1, SHAFT.x1 + .04, y, y + 2.33, SHAFT.door1, SHAFT.door1 + .08, steel);
+    blk(SHAFT.x1, SHAFT.x1 + .04, y + 2.25, y + 2.33, SHAFT.door0, SHAFT.door1, steel);
+    panel(tmat(signTex(n === 0 ? 'Rez-de-chaussée' : n === 1 ? '1er étage' : n + 'e étage', '#2b3238', '#f2b33d', 512, 96, 'bold 52px system-ui, sans-serif')), SHAFT.x1 + .045, y + 2.6, -8.5, .9, .17, Math.PI / 2);
+  }
+  // à chaque étage : deux bancs face aux fenêtres (ouest et nord), plantes dans les angles
+  for (let n = 0; n <= 10; n++) {
+    tY = lvl(n); bench(-11.5, -6.3, -Math.PI / 2); bench(-6.3, -11.5, Math.PI); pot(-12.0, -12.0); pot(-12.0, -5.0); pot(-5.0, -12.0);
+  }
+  tY = 0;
+  solid(-11.85, -11.15, -7.25, -5.35, .9); solid(-7.25, -5.35, -11.85, -11.15, .9);
+}
+for (const [mat, list] of tParts) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.matrixAutoUpdate = false; m.updateMatrix(); world.add(m); }
+tParts = null;
+// paysage lointain (vu du haut de la tour) : campagne et collines bleutées sur l'horizon
+{ const g = new THREE.PlaneGeometry(800, 800).rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, lam(0x8d9478)); m.position.y = -.05; world.add(m);
+  const P = [], n = 96; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, h = 14 + 22 * Math.abs(Math.sin(i * .37) * Math.cos(i * .13 + 1)) + 8 * Math.sin(i * 1.7) ** 2; P.push(Math.cos(a) * 270, -5, Math.sin(a) * 270, Math.cos(a) * 270, h, Math.sin(a) * 270); }
+  const idx = []; for (let i = 0; i < n; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); hg.setIndex(idx);
+  const hills = new THREE.Mesh(hg, new THREE.MeshBasicMaterial({ color: 0x9fb4c2, fog: false, side: THREE.DoubleSide })); hills.renderOrder = -1; scene.add(hills); }
 
 /* ---------- L'épicerie (rez-de-chaussée, bloc nord-est) ---------- */
 const SH = { x0: SW, x1: H, z0: -H, z1: -SW, t: .25, dz: -8.5 };
@@ -1172,7 +1258,7 @@ const headMap = new V3(), _inv = new THREE.Matrix4();
 function insideSolid(p) { for (const s of solids) if (p.x > s.x0 + .05 && p.x < s.x1 - .05 && p.z > s.z0 + .05 && p.z < s.z1 - .05 && p.y < s.y1) return true; return false; }
 function updateWorld(dt) {
   const ag = agentPts();
-  updateTraffic(dt, ag); updatePeds(dt); updateCashier(dt); waterT.offset.y += dt * 1.4;
+  updateTraffic(dt, ag); updatePeds(dt); updateCashier(dt); updateElevator(dt); waterT.offset.y += dt * 1.4;
   const d = Math.min(...ag.map(p => Math.hypot(p.x - SH.x0, p.z - SH.dz)));
   doorT += ((d < 2.6 ? 1 : 0) - doorT) * Math.min(1, dt * 2.5);
   const e = doorT * doorT * (3 - 2 * doorT);
@@ -1549,10 +1635,10 @@ function teleport(x, z) {
     const e = headM.elements;
     if (D) world.rotation.y = Math.atan2(-e[8], -e[10]) - angD;     // votre regard actuel devient la direction de la rue
     const th = world.rotation.y, c = Math.cos(th), s = Math.sin(th), h = _ut.setFromMatrixPosition(headM);
-    world.position.x = h.x - (c * x + s * z); world.position.z = h.z - (-s * x + c * z); world.updateMatrixWorld(true);
+    world.position.x = h.x - (c * x + s * z); world.position.z = h.z - (-s * x + c * z); world.position.y += elev; world.updateMatrixWorld(true);
     fade = 1;
   } else { ctl.pos.x = x; ctl.pos.z = z; if (D) { ctl.yaw = angD - Math.PI; ctl.pitch = 0; } }
-  closeMap(); ipdUI.visible = false; uiShown = false;
+  elev = 0; closeMap(); ipdUI.visible = false; uiShown = false;
 }
 
 // --- carte : vue de dessus du quartier (rendue à l'ouverture), on vise un endroit et on touche l'écran
@@ -1692,9 +1778,93 @@ function updateTalk(headMatrix, dt) {
   tkHover = hit && tkBtns.includes(hit.object) ? hit.object : null;
   for (const b of tkBtns) { b.material.color.setHex(b === tkHover ? BTN_ON : BTN_OFF); b.scale.setScalar(b === tkHover ? 1.08 : 1); }
 }
+// --- ascenseur de la tour : boutons au regard (dans la cabine : étages ; sur le palier : appel), la cabine vous emmène
+let elev = 0;   // hauteur du plancher où vous vous trouvez (0 = la rue)
+const el = { y: 0, v: 0, floor: 0, target: 0, st: 'closed', door: 0, hold: 0, shown: -1 };
+const cabin = new THREE.Group(); world.add(cabin);
+const elBtns = []; let elHover = null;
+{
+  const steel = new THREE.MeshLambertMaterial({ color: 0xb4bbc1 }), dark = new THREE.MeshLambertMaterial({ color: 0x4a5056 }), wood = new THREE.MeshLambertMaterial({ color: 0x8a6a4a });
+  const box = (par, mat, x0, x1, y0, y1, z0, z1) => { const m = new THREE.Mesh(UB, mat); m.scale.set(x1 - x0, y1 - y0, z1 - z0); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); par.add(m); return m; };
+  const { c0, c1, door0, door1 } = SHAFT;
+  box(cabin, dark, c0 + .02, c1 - .02, -.08, 0, c0 + .02, c1 - .02);
+  box(cabin, wood, c0 + .02, c0 + .06, 0, 2.4, c0 + .02, c1 - .02); box(cabin, steel, c0 + .02, c1 - .02, 0, 2.4, c0 + .02, c0 + .06); box(cabin, steel, c0 + .02, c1 - .02, 0, 2.4, c1 - .06, c1 - .02);
+  box(cabin, steel, c1 - .06, c1 - .02, 0, 2.4, c0 + .02, door0); box(cabin, steel, c1 - .06, c1 - .02, 0, 2.4, door1, c1 - .02); box(cabin, steel, c1 - .06, c1 - .02, 2.25, 2.4, door0, door1);
+  box(cabin, steel, c0 + .02, c1 - .02, 2.4, 2.45, c0 + .02, c1 - .02);
+  box(cabin, new THREE.MeshBasicMaterial({ color: 0xfff6e0 }), c0 + .4, c1 - .4, 2.38, 2.4, c0 + .4, c1 - .4);
+  box(cabin, dark, c0 + .06, c0 + .1, .9, .94, c0 + .2, c1 - .2);                                  // main courante
+  el.cabDoors = [box(cabin, steel, c1 - .1, c1 - .07, 0, 2.25, door0, door0 + .52), box(cabin, steel, c1 - .1, c1 - .07, 0, 2.25, door1 - .52, door1)];
+  el.landDoors = [];
+  for (let n = 0; n <= 10; n++) el.landDoors.push([box(world, steel, SHAFT.x1 + .005, SHAFT.x1 + .035, lvl(n), lvl(n) + 2.25, door0, door0 + .52), box(world, steel, SHAFT.x1 + .005, SHAFT.x1 + .035, lvl(n), lvl(n) + 2.25, door1 - .52, door1)]);
+  // afficheur de l'étage au-dessus de la porte, dans la cabine
+  const dc = document.createElement('canvas'); dc.width = 128; dc.height = 64; el.disp = { c: dc, t: new THREE.CanvasTexture(dc) };
+  const dm = new THREE.Mesh(new THREE.PlaneGeometry(.24, .12), new THREE.MeshBasicMaterial({ map: el.disp.t })); dm.position.set(c1 - .075, 2.33, -8.5); dm.rotation.y = -Math.PI / 2; cabin.add(dm);
+  const btn = (label, w, h, font, par, x, y, z, ry, act) => {
+    const b = makeBtn(label, w, h, false, font); b.traverse(o => { if (o.material) { o.material = o.material.clone(); o.material.depthTest = true; } });
+    b.position.set(x, y, z); b.rotation.y = ry; b.userData.act = act; par.add(b); elBtns.push(b); return b;
+  };
+  // tableau de commande sur le fond de la cabine (face à la porte) : RDC en bas à gauche, 10 en haut
+  el.panel = [];
+  for (let n = 0; n <= 10; n++) { const r = Math.floor(n / 4), c = n % 4; el.panel.push(btn(n ? String(n) : 'RDC', .13, .085, n ? 170 : 120, cabin, c0 + .065, 1.4 + r * .11, -8.5 - (c - 1.5) * .145, Math.PI / 2, () => elGo(n))); el.panel[n].userData.floor = n; }
+  // bouton d'appel sur chaque palier, à droite de la porte
+  for (let n = 0; n <= 10; n++) btn('Appeler', .2, .08, 120, world, SHAFT.x1 + .045, lvl(n) + 1.25, door1 + .3, Math.PI / 2, () => elGo(n)).userData.call = n;
+}
+function drawFloorDisp(n) {
+  const g = el.disp.c.getContext('2d'); g.fillStyle = '#111'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#ff7a2a'; g.font = 'bold 46px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText((el.v > .05 ? '▲' : el.v < -.05 ? '▼' : '') + (n ? n : 'RDC'), 64, 34); el.disp.t.needsUpdate = true;
+}
+function ding() {
+  if (!actx) return; const t = actx.currentTime;
+  for (const [f, d] of [[880, 0], [698, .22]]) { const o = actx.createOscillator(), g = actx.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(.0001, t + d); g.gain.exponentialRampToValueAtTime(.3, t + d + .02); g.gain.exponentialRampToValueAtTime(.001, t + d + .9); o.connect(g).connect(actx.destination); o.start(t + d); o.stop(t + d + 1); }
+}
+function elGo(n) {
+  el.target = n;
+  if (el.st === 'moving') return;
+  if (n === el.floor) { if (el.st !== 'open') el.st = 'opening'; el.hold = 6; return; }
+  el.st = 'closing';
+}
+function setElev(v) { const d = v - elev; if (!d) return; elev = v; if (mode === 'xr') { world.position.y -= d; world.updateMatrixWorld(true); } }
+const inCabXZ = (x, z) => x > SHAFT.c0 && x < SHAFT.c1 && z > SHAFT.c0 && z < SHAFT.c1;
+const inTowerXZ = (x, z, m = 0) => x > TW.x0 + m && x < TW.x1 - m && z > TW.z0 + m && z < TW.z1 - m;
+// danger (voile sombre) : en étage hors de la tour, ou dans la gaine sans cabine
+const towerVoid = () => (elev > 1 && !inTowerXZ(headMap.x, headMap.z, -.3)) || (inCabXZ(headMap.x, headMap.z) && Math.abs(el.y - elev) > .6);
+function updateElevator(dt) {
+  const riding = inCabXZ(headMap.x, headMap.z) && Math.abs(elev - el.y) < .6;
+  if (el.st === 'closing') { el.door = Math.max(0, el.door - dt / 1.3); if (!el.door) el.st = el.target !== el.floor ? 'moving' : 'closed'; }
+  else if (el.st === 'moving') {
+    const goal = lvl(el.target), d = goal - el.y, a = 1.2, vt = Math.sign(d) * Math.min(3.5, Math.sqrt(2 * a * Math.abs(d)));
+    el.v += Math.max(-a * 1.5 * dt, Math.min(a * 1.5 * dt, vt - el.v)); el.y += el.v * dt;
+    if (Math.abs(d) < .005 || Math.sign(goal - el.y) !== Math.sign(d)) { el.y = goal; el.v = 0; el.floor = el.target; el.st = 'opening'; ding(); }
+  } else if (el.st === 'opening') { el.door = Math.min(1, el.door + dt / 1.3); if (el.door === 1) { el.st = 'open'; el.hold = 6; } }
+  else if (el.st === 'open') {
+    el.hold -= dt;
+    const inDoor = headMap.x > SHAFT.c1 - .4 && headMap.x < SHAFT.x1 + .5 && headMap.z > SHAFT.door0 - .1 && headMap.z < SHAFT.door1 + .1 && Math.abs(elev - el.y) < .6;
+    if (el.hold <= 0 && !inDoor) { el.target = el.floor; el.st = 'closing'; }
+  }
+  if (riding) setElev(el.y);
+  cabin.position.y = el.y;
+  const o = el.door * .5; el.cabDoors[0].position.z = SHAFT.door0 + .26 - o; el.cabDoors[1].position.z = SHAFT.door1 - .26 + o;
+  el.landDoors.forEach((p, n) => { const k = n === el.floor && el.st !== 'moving' ? o : 0; p[0].position.z = SHAFT.door0 + .26 - k; p[1].position.z = SHAFT.door1 - .26 + k; });
+  const nShow = el.st !== 'moving' ? el.floor : el.y < lvl(1) / 2 ? 0 : Math.min(10, Math.max(1, Math.round((el.y - lvl(1)) / FH) + 1));
+  const key = nShow * 10 + Math.sign(Math.round(el.v * 10)) + 1;
+  if (key !== el.shown) { el.shown = key; drawFloorDisp(nShow); }
+}
+function updateElevUI(headMatrix) {
+  _tf.set(0, 0, -1).transformDirection(headMatrix); _th.setFromMatrixPosition(headMatrix);
+  elHover = null;
+  if (inTowerXZ(headMap.x, headMap.z)) {
+    uiRay.set(_th, _tf); uiRay.far = 2.2; const hit = uiRay.intersectObjects(elBtns, false)[0]; uiRay.far = Infinity;
+    if (hit) elHover = hit.object;
+  }
+  for (const b of elBtns) {
+    const on = b === elHover, sel = b.userData.floor === el.target && el.st !== 'open' && el.st !== 'closed' && b.userData.floor !== undefined;
+    b.material.color.setHex(on ? BTN_ON : sel ? 0x2e8b57 : BTN_OFF); b.scale.setScalar(on ? 1.08 : 1);
+  }
+}
 // un appui : agit sur le bouton ou l'endroit de la carte visé (renvoie true), sinon laisse tirer
 function uiTap() {
   if (mapUI.visible) { if (uiHover) uiHover.userData.act(); else if (mapAim) teleport(mapAim.x, mapAim.z); return true; }
+  if (elHover) { elHover.userData.act(); return true; }
   if (talkUI.visible) { if (tkHover) tkHover.userData.act(); return true; }   // pas de tir pendant la conversation
   if (!ipdUI.visible) return false;
   if (uiHover) uiHover.userData.act();
@@ -1712,6 +1882,9 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, fal
 function collide(x, z) {
   const r = .25;
   if (Math.abs(x) > 70 || Math.abs(z) > 70) return true;
+  if (elev > 1 && !inTowerXZ(x, z, .2)) return true;                                   // en étage : on reste dans la tour
+  const cIn = inCabXZ(x, z), cWas = inCabXZ(headMap.x, headMap.z), ok = el.door > .7 && Math.abs(el.y - elev) < .3;
+  if (cIn !== cWas && !ok) return true;                                                  // portes fermées / pas de cabine à cet étage
   for (const s of solids.concat(dynSolids)) if (s.y1 > .3 && x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) return true;
   return false;
 }
@@ -1724,7 +1897,7 @@ function updatePreview(dt) {
   const dx = (-sy * f + cy * r) * sp, dz = (-cy * f - sy * r) * sp;
   if (!collide(ctl.pos.x + dx, ctl.pos.z)) ctl.pos.x += dx;
   if (!collide(ctl.pos.x, ctl.pos.z + dz)) ctl.pos.z += dz;
-  ctl.pos.y = S.eye;
+  ctl.pos.y = S.eye + elev;
   cam.position.copy(ctl.pos); cam.rotation.set(ctl.pitch, ctl.yaw, 0);
 }
 // commandes de l'aperçu
@@ -1775,7 +1948,7 @@ function calibrate(m) {
   const c = Math.cos(th), s = Math.sin(th);
   world.rotation.set(0, th, 0);
   world.position.set(hx + (-START.x * c - START.z * s), hy - S.eye, hz + (START.x * s - START.z * c));
-  world.updateMatrixWorld(true);
+  world.updateMatrixWorld(true); elev = 0;
 }
 async function startXR() {
   $('#xrmsg').textContent = '';
@@ -1867,9 +2040,9 @@ function xrFrame(frame, dt) {
     // tête en mouvement : la caméra voit mal le bras (image floue, profondeur en recalcul), on garde l'arme affichée
     if (gun.visible && headSpeed > .4) hands.R.camSeen = now;
   }
-  updateUI(headM, dt); updateTalk(headM, dt);
+  updateUI(headM, dt); updateTalk(headM, dt); updateElevUI(headM);
   if (handMode === 'off') { hands.L.g.visible = hands.R.g.visible = gun.visible = false; arms.forEach(A => A.g.visible = false); } else { updateHands(now, headM); updateGun(now, dt); }
-  const target = lost ? .85 : insideSolid(headMap) ? .75 : 0;
+  const target = lost ? .85 : insideSolid(headMap) || towerVoid() ? .75 : 0;
   fade += (target - fade) * Math.min(1, dt * 4);
   renderer.xr.enabled = false;
   if (mapDirty) renderMap();
@@ -1895,12 +2068,12 @@ renderer.setAnimationLoop((t, frame) => {
   headMap.copy(cam.position);
   updateWorld(dt);
   const now = performance.now();
-  if (mode === 'preview') { handMode = 'rest'; updateHands(now, cam.matrixWorld); updateGun(now, dt); updateUI(cam.matrixWorld, dt); updateTalk(cam.matrixWorld, dt); }
+  if (mode === 'preview') { handMode = 'rest'; updateHands(now, cam.matrixWorld); updateGun(now, dt); updateUI(cam.matrixWorld, dt); updateTalk(cam.matrixWorld, dt); updateElevUI(cam.matrixWorld); }
   else { hands.L.g.visible = hands.R.g.visible = gun.visible = ipdUI.visible = false; closeMap(); uiShown = false; if (talkUI.visible) tkHide(); arms.forEach(A => A.g.visible = false); }
   // toujours en vue stéréo : image gauche + image droite
   if (mapDirty) renderMap();
   const sz = renderer.getDrawingBufferSize(_sz);
-  renderStereo(cam.matrixWorld, sz.x, sz.y, mode === 'preview' && insideSolid(headMap) ? .75 : 0);
+  renderStereo(cam.matrixWorld, sz.x, sz.y, mode === 'preview' && (insideSolid(headMap) || towerVoid()) ? .75 : 0);
   renderer.setRenderTarget(null); renderer.render(postScene, postCam);
 });
 $('#load').remove();
@@ -1927,7 +2100,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
