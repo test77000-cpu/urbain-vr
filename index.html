@@ -66,7 +66,7 @@ li{margin:4px 0}
     <p class="small">Augmentez l'écart des yeux ou l'angle de vue si les objets semblent trop petits ou bougent quand vous tournez la tête. « Vue stéréo » dans l'aperçu permet de tester ces réglages.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small">Version 2 · avec ruelles</p>
+  <p class="small" id="ver">Version 3 · avec ruelles</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -77,6 +77,7 @@ li{margin:4px 0}
 <script type="module">
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 {
 const $ = s => document.querySelector(s);
 const V3 = THREE.Vector3;
@@ -256,8 +257,19 @@ const awningT = tex(256, 64, g => {
 });
 
 /* ---------- Construction : géométries fusionnées par matériau ---------- */
-const parts = new Map();
-function add(g, mat) { if (g.index) g = g.toNonIndexed(); if (!parts.has(mat)) parts.set(mat, []); parts.get(mat).push(g); }
+// La géométrie proche (|x|,|z| < NEAR) reçoit l'éclairage précalculé dans Blender ; le reste du décor reste éclairé en temps réel.
+const NEAR = 22;
+const parts = new Map(), nearParts = new Map();
+let matN = 0;
+function add(g, mat) {
+  if (g.index) g = g.toNonIndexed();
+  g.computeBoundingBox(); const b = g.boundingBox;
+  const near = b.min.x > -NEAR - .01 && b.max.x < NEAR + .01 && b.min.z > -NEAR - .01 && b.max.z < NEAR + .01;
+  const P = near ? nearParts : parts;
+  if (near && !mat.name) mat.name = 'M' + (matN++);
+  if (!P.has(mat)) P.set(mat, []); P.get(mat).push(g);
+}
+const cut = (a, b) => { const r = []; let s = a; for (const c of [-NEAR, NEAR]) if (c > s && c < b) { r.push([s, c]); s = c; } r.push([s, b]); return r; };
 const UB = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
 const cyl = new THREE.CylinderGeometry(1, 1, 1, 12), ico = new THREE.IcosahedronGeometry(1, 1);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -266,7 +278,7 @@ function obj(geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) 
   g.applyMatrix4(_m.compose(new V3(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), new V3(sx, sy, sz)));
   add(g, mat);
 }
-const blk = (x0, x1, y0, y1, z0, z1, mat) => obj(UB, mat, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0);
+const blk = (x0, x1, y0, y1, z0, z1, mat) => { for (const [a, b] of cut(x0, x1)) for (const [c, d] of cut(z0, z1)) obj(UB, mat, (a + b) / 2, (y0 + y1) / 2, (c + d) / 2, b - a, y1 - y0, d - c); };
 const solids = [];
 const solid = (x0, x1, z0, z1, y1 = 99) => solids.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), y1 });
 
@@ -280,6 +292,7 @@ function mk(P, N, U) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
   return g;
 }
+const addF = (x0, x1, z0, z1, y, ts, mat) => { for (const [a, b] of cut(x0, x1)) for (const [c, d] of cut(z0, z1)) add(flat(a, b, c, d, y, ts), mat); };
 // 4 façades d'un volume, UV en « travées »
 function sides(x0, x1, z0, z1, y0, y1, us, vs, uo = 0) {
   const P = [], N = [], U = [], vh = (y1 - y0) / vs;
@@ -300,11 +313,11 @@ function panel(mat, x, y, z, w, h, ry) { obj(new THREE.PlaneGeometry(w, h), mat,
 
 /* ---------- Sol, rues, trottoirs ---------- */
 const RD = 2.5, SW = 4.5, FAR = 110;
-add(flat(-FAR, FAR, -FAR, FAR, 0, 2), tmat(sidewalkT));
+addF(-FAR, FAR, -FAR, FAR, 0, 2, tmat(sidewalkT));
 const asphalt = tmat(asphaltT);
-add(flat(-RD, RD, -FAR, FAR, 0.008, 4), asphalt);
-add(flat(-FAR, -RD, -RD, RD, 0.008, 4), asphalt);
-add(flat(RD, FAR, -RD, RD, 0.008, 4), asphalt);
+addF(-RD, RD, -FAR, FAR, 0.008, 4, asphalt);
+addF(-FAR, -RD, -RD, RD, 0.008, 4, asphalt);
+addF(RD, FAR, -RD, RD, 0.008, 4, asphalt);
 const curb = lam(0xa9a59d);
 for (const s of [-1, 1]) {
   blk(s * RD - .08, s * RD + .08, 0, .12, -FAR, -RD, curb); blk(s * RD - .08, s * RD + .08, 0, .12, RD, FAR, curb);
@@ -376,8 +389,8 @@ for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
 }
 // sol pavé des ruelles + caniveau central
 const cobble = tmat(cobbleT, { polygonOffset: true, polygonOffsetFactor: -1 }), gutter = lam(0x2e2b28, { polygonOffset: true, polygonOffsetFactor: -2 });
-add(flat(-FAR, -SW, AL[0], AL[1], .006, 1.6), cobble); add(flat(-FAR, -SW, 8.42, 8.58, .01, 1), gutter);
-add(flat(AL[0], AL[1], SW, FAR, .006, 1.6), cobble); add(flat(8.42, 8.58, SW, FAR, .01, 1), gutter);
+addF(-FAR, -SW, AL[0], AL[1], .006, 1.6, cobble); addF(-FAR, -SW, 8.42, 8.58, .01, 1, gutter);
+addF(AL[0], AL[1], SW, FAR, .006, 1.6, cobble); addF(8.42, 8.58, SW, FAR, .01, 1, gutter);
 // passage couvert : un bout d'immeuble enjambe l'entrée de la ruelle sud
 add(sides(AL[0], AL[1], SW, 6.6, GH, GH + 6, 3, FH, .5), STYLES[2].up);
 add(flat(AL[0], AL[1], SW, 6.6, GH, 2, true), lam(0xd9cdb8));
@@ -551,8 +564,35 @@ function car(x, z, ry, color) {
 car(-1.45, -8.5, Math.PI / 2, 0xb8322a); car(8.8, 1.45, 0, 0x3a7bd5); car(-1.45, -20, Math.PI / 2, 0xe8e4da); car(20, -1.45, Math.PI, 0x2f2f33); car(1.45, 22, -Math.PI / 2, 0xf2b33d);
 
 /* ---------- Fusion, objets dynamiques ---------- */
-for (const [mat, list] of parts) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.matrixAutoUpdate = false; world.add(m); }
-parts.clear();
+const nearGroup = new THREE.Group(); world.add(nearGroup);
+for (const [P, grp] of [[parts, world], [nearParts, nearGroup]]) for (const [mat, list] of P) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.matrixAutoUpdate = false; grp.add(m); }
+parts.clear(); nearParts.clear();
+// Éclairage précalculé dans Blender (ombres, occlusion, rebonds) : ville.glb + ville_lumiere.jpg à côté de la page.
+const LM_K = 2; // la texture d'éclairage est stockée à 1/LM_K pour ne pas saturer
+const nearMats = new Map(nearGroup.children.map(m => [m.material.name, m.material]));
+let baked = false;
+Promise.all([new GLTFLoader().loadAsync('ville.glb'), new THREE.TextureLoader().loadAsync('ville_lumiere.jpg')]).then(([gl, lm]) => {
+  lm.flipY = false; lm.colorSpace = THREE.SRGBColorSpace; lm.channel = 1; lm.anisotropy = maxAniso;
+  const meshes = []; gl.scene.traverse(o => { if (o.isMesh) meshes.push(o); });
+  if (!meshes.length || meshes.some(o => !nearMats.has(o.material.name))) throw new Error('ville.glb ne correspond pas à cette version');
+  const cache = new Map();
+  for (const o of meshes) {
+    const src = nearMats.get(o.material.name);
+    if (!cache.has(src)) {
+      const emi = !!(src.emissive && src.emissive.getHex() > 0), raw = emi || src.transparent;
+      cache.set(src, new THREE.MeshBasicMaterial({
+        name: src.name, map: src.map, color: emi ? src.color.clone().lerp(src.emissive, .5) : src.color,
+        lightMap: raw ? null : lm, lightMapIntensity: Math.PI * LM_K,
+        transparent: src.transparent, opacity: src.opacity, side: src.side, depthWrite: src.depthWrite,
+        polygonOffset: src.polygonOffset, polygonOffsetFactor: src.polygonOffsetFactor,
+      }));
+    }
+    o.material = cache.get(src);
+  }
+  gl.scene.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false; });
+  world.remove(nearGroup); world.add(gl.scene); baked = true;
+  const v = $('#ver'); if (v) v.textContent += ' · éclairage Blender';
+}).catch(e => console.info('Éclairage précalculé non chargé :', e.message));
 function instanced(geo, list, toMat) {
   const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial(), list.length), M = new THREE.Matrix4(), col = new THREE.Color();
   list.forEach((p, i) => { im.setMatrixAt(i, toMat(p, M)); im.setColorAt(i, col.set(p[p.length - 1])); });
@@ -773,7 +813,30 @@ renderer.setAnimationLoop((t, frame) => {
   } else { renderer.setRenderTarget(null); renderer.render(scene, cam); }
 });
 $('#load').remove();
-window.quartier = { ctl, S };
+// Export de la géométrie proche vers Blender (outil de développement, voir blender/)
+function avgCol(t) {
+  if (!t || !t.image) return new THREE.Color(1, 1, 1);
+  const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d'); g.drawImage(t.image, 0, 0, 16, 16);
+  const d = g.getImageData(0, 0, 16, 16).data; let r = 0, gg = 0, b = 0, n = 0;
+  for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 128) continue; r += d[i]; gg += d[i + 1]; b += d[i + 2]; n++; }
+  return n ? new THREE.Color().setRGB(r / n / 255, gg / n / 255, b / n / 255, THREE.SRGBColorSpace) : new THREE.Color(1, 1, 1);
+}
+async function exportNear() {
+  const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
+  const grp = new THREE.Group();
+  for (const m of nearGroup.children) {
+    const s0 = m.material, see = s0.transparent && (s0.map || s0.opacity < .5);
+    grp.add(new THREE.Mesh(m.geometry, new THREE.MeshStandardMaterial({
+      name: s0.name, color: s0.color.clone().multiply(avgCol(s0.map)), roughness: 1, metalness: 0, side: s0.side,
+      emissive: s0.emissive ? s0.emissive.clone().multiplyScalar(s0.emissiveIntensity) : 0x000000,
+      transparent: see, opacity: see ? .05 : 1,
+    })));
+  }
+  const buf = await new GLTFExporter().parseAsync(grp, { binary: true });
+  let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
+  return btoa(bin);
+}
+window.quartier = { ctl, S, exportNear, isBaked: () => baked };
 
 // Détection du support WebXR
 (async () => {

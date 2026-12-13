@@ -9,6 +9,11 @@ par la caméra arrière du téléphone (WebXR + ARCore).
 - Deux ruelles pavées du carrefour jusqu'au bord de la scène (ruelle du Four à l'ouest, passage des Tanneurs au sud, sous un porche)
 - Une épicerie au rez-de-chaussée, avec porte automatique, rayons, frigos et comptoir
 
+## Rendu
+
+L'éclairage des rues, des façades et de l'épicerie est précalculé dans Blender (ombres douces, coins
+assombris, lumière qui rebondit) : voir [`blender/`](blender/README.md).
+
 ## Jouer
 
 1. Activer GitHub Pages : *Settings → Pages → Deploy from a branch → `main` / `(root)`*.
