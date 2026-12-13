@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 21 · arme dès qu'un objet est à moins d'1 m</p>
+  <p class="small" id="ver">Version 22 · carte de toute la zone</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1324,13 +1324,17 @@ function teleport(x, z) {
 }
 
 // --- carte : vue de dessus du quartier (rendue à l'ouverture), on vise un endroit et on touche l'écran
-const MAP_E = 14, MAP_S = .56;                       // demi-étendue de la carte (m) ; taille du panneau (m)
+const MAP_E = 19, MAP_S = .72;                       // demi-étendue de la carte (m) ; taille du panneau (m)
 const mapRT = new THREE.WebGLRenderTarget(1024, 1024, { samples: 2, colorSpace: THREE.SRGBColorSpace });
 const mapCam = new THREE.OrthographicCamera(-MAP_E, MAP_E, MAP_E, -MAP_E, 1, 120);
 mapCam.position.set(0, 80, 0); mapCam.up.set(0, 0, -1); mapCam.lookAt(0, 0, 0); world.add(mapCam);
 const mapUI = new THREE.Group(); mapUI.visible = false; scene.add(mapUI);
 const mapFrame = new THREE.Mesh(new THREE.PlaneGeometry(MAP_S + .04, MAP_S + .13), uiMat({ color: 0x0e141c, opacity: .92 })); mapFrame.position.y = -.035; mapFrame.renderOrder = 10; mapUI.add(mapFrame);
 const mapPlane = new THREE.Mesh(new THREE.PlaneGeometry(MAP_S, MAP_S), uiMat({ map: mapRT.texture })); mapPlane.renderOrder = 11; mapUI.add(mapPlane);
+{ // limite de la zone jouable (25 × 25 m) en rouge
+  const h = H / MAP_E * MAP_S / 2, sq = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([new V3(-h, -h, .003), new V3(h, -h, .003), new V3(h, h, .003), new V3(-h, h, .003)]), new THREE.LineBasicMaterial({ color: 0xff3b30, depthTest: false, transparent: true }));
+  sq.renderOrder = 12; mapPlane.add(sq);
+}
 const dotG = new THREE.CircleGeometry(.011, 24);
 const meDot = new THREE.Mesh(dotG, uiMat({ color: 0x2f8cff })); meDot.renderOrder = 13; mapUI.add(meDot);
 const meDir = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([new V3(-.008, .008, 0), new V3(.008, .008, 0), new V3(0, .03, 0)]), uiMat({ color: 0x2f8cff, side: THREE.DoubleSide })); meDot.add(meDir);
@@ -1341,7 +1345,7 @@ const toMap = (x, z, out) => out.set(x / MAP_E * MAP_S / 2, -z / MAP_E * MAP_S /
 function openMap() {
   mapDirty = true; mapUI.visible = true; ipdUI.visible = false; uiShown = false;
   const yaw = Math.atan2(_uf.x, _uf.z);                // devant vous, un peu sous les yeux
-  mapUI.position.copy(_uh).add(_ut.set(Math.sin(yaw) * .62, -.22, Math.cos(yaw) * .62)); mapUI.lookAt(_uh);
+  mapUI.position.copy(_uh).add(_ut.set(Math.sin(yaw) * .7, -.2, Math.cos(yaw) * .7)); mapUI.lookAt(_uh);
 }
 function closeMap() { mapUI.visible = false; aim.visible = false; mapAim = null; }
 function renderMap() {      // à appeler hors rendu XR
