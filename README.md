@@ -32,4 +32,4 @@ assombris, lumière qui rebondit) : voir [`blender/`](blender/README.md).
 ## ⚠️ Sécurité
 
 Dans le casque, on ne voit plus le monde réel. Utiliser un espace plat, totalement dégagé,
-d'au moins 25 × 25 m, avec une personne qui accompagne. Une grille rouge apparaît près des limites.
+d'au moins 25 × 25 m, avec une personne qui accompagne.
