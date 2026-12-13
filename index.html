@@ -67,7 +67,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 17 · image stable pendant la marche</p>
+  <p class="small" id="ver">Version 18 · secousses des pas filtrées</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1370,7 +1370,7 @@ $('#pv').addEventListener('click', () => {
 // --- VR (WebXR, session « immersive-ar » pour le suivi 6DoF par la caméra) ---
 let needCal = false, lastSel = 0, lost = false;
 const headM = new THREE.Matrix4(), _hp = new V3(), _rz = new THREE.Matrix4();
-const smoothP = new V3(); let smoothOk = false;
+const smoothP = new V3(), smoothQ = new THREE.Quaternion(), _rq = new THREE.Quaternion(), _rs = new V3(); let smoothOk = false, rotOk = false;
 let roll = 0; // rotation de l'image (0, ±90°, 180°) pour garder la scène horizontale
 function calibrate(m) {
   const e = m.elements, hx = e[12], hy = e[13], hz = e[14];
@@ -1387,7 +1387,7 @@ async function startXR() {
     const session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: S.hands ? ['camera-access'] : [] });
     renderer.xr.setReferenceSpaceType('local');
     await renderer.xr.setSession(session);
-    mode = 'xr'; needCal = true; roll = 0; smoothOk = false; $('#menu').hidden = true;
+    mode = 'xr'; needCal = true; roll = 0; smoothOk = rotOk = false; $('#menu').hidden = true;
     handMode = !S.hands ? 'off' : (session.enabledFeatures || []).includes('camera-access') ? 'camera' : 'rest';
     if (handMode === 'camera') loadHands().then(() => { if (!landmarker) handMode = 'rest'; });
     session.addEventListener('select', () => { const t = performance.now(); if (t - lastSel < 350) needCal = true; else if (!uiTap() && handMode !== 'off') fire(); lastSel = t; });
@@ -1414,10 +1414,18 @@ function xrFrame(frame, dt) {
     _hp.setFromMatrixPosition(headM);
     if (!smoothOk || needCal || _hp.distanceTo(smoothP) > .6) { smoothP.copy(_hp); smoothOk = true; }
     else {
-      const kxz = 1 - Math.exp(-dt / .1), ky = 1 - Math.exp(-dt / .45);
+      const kxz = 1 - Math.exp(-dt / .15), ky = 1 - Math.exp(-dt / .6);
       smoothP.x += (_hp.x - smoothP.x) * kxz; smoothP.z += (_hp.z - smoothP.z) * kxz; smoothP.y += (_hp.y - smoothP.y) * ky;
     }
-    headM.setPosition(smoothP);
+    // orientation : les petites secousses (choc du talon) sont filtrées, les vrais mouvements de tête passent directement
+    headM.decompose(_hp, _rq, _rs);
+    if (!rotOk || needCal) { smoothQ.copy(_rq); rotOk = true; }
+    else {
+      const ang = smoothQ.angleTo(_rq), speed = ang / Math.max(dt, 1e-3);
+      const tc = .07 * Math.max(0, 1 - speed / 1.2);                   // jusqu'à 70 ms de lissage au repos, aucun quand on tourne la tête
+      if (ang > .35) smoothQ.copy(_rq); else smoothQ.slerp(_rq, tc > 0 ? 1 - Math.exp(-dt / tc) : 1);
+    }
+    headM.compose(smoothP, smoothQ, _rs.set(1, 1, 1));
     if (needCal) { calibrate(headM); needCal = false; fade = 1; }
     lost = !!pose.emulatedPosition;
   } else lost = true;
