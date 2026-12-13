@@ -7,7 +7,8 @@ par la caméra arrière du téléphone (WebXR + ARCore).
 - Carrefour de deux rues : trottoirs, passages piétons, lampadaires, arbres, voitures garées
 - Trois immeubles R+2 et une tour de 10 étages
 - Voitures qui circulent (elles s'arrêtent pour vous, les passants et au carrefour, et reviennent à l'autre bout de la rue) et passants animés sur les trottoirs, les passages piétons, les ruelles et dans l'épicerie
-- Deux ruelles pavées du carrefour jusqu'au bord de la scène (ruelle du Four à l'ouest, passage des Tanneurs au sud, sous un porche)
+- Des ruelles pavées qui communiquent toutes : un anneau de ruelles fait le tour du quartier et débouche sur les deux rues principales (ruelles des Potiers, du Puits, des Cordiers, des Vignes), rejoint par la ruelle du Four et le passage des Tanneurs (sous un porche)
+- La place des Muses, au sud-ouest : fontaine à vasque, statues grecques (Athéna, Apollon, Calliope), bancs
 - Une épicerie au rez-de-chaussée, avec porte automatique, rayons, frigos et comptoir
 
 ## Rendu

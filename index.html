@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 30 · vidéo de la caméra en haut à droite</p>
+  <p class="small" id="ver">Version 31 · ruelles et place à la fontaine</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -245,6 +245,17 @@ const cobbleT = tex(512, 512, g => {
     g.beginPath(); g.roundRect(x + 2, y + 2, 36, 28, 9); g.fill();
     g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(x + 8, y + 6, 18, 5);
   }
+});
+const slabT = tex(512, 512, g => {
+  g.fillStyle = '#8f877a'; g.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 512; y += 64) for (let x = (y / 64 % 2) * 48; x < 560; x += 96) {
+    const c = 196 + rnd() * 30 | 0; g.fillStyle = `rgb(${c},${c - 8},${c - 20})`; g.fillRect(x - 96 + 2, y + 2, 92, 60); g.fillRect(x + 2, y + 2, 92, 60);
+  }
+  speckle(g, 512, 512, 14000, .07);
+});
+const waterT = tex(128, 256, g => {
+  g.fillStyle = '#9fd0e6'; g.fillRect(0, 0, 128, 256);
+  for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(255,255,255,${.15 + rnd() * .45})`; g.fillRect(rnd() * 128, rnd() * 256, 1 + rnd() * 2, 12 + rnd() * 40); }
 });
 const tileT = tex(512, 512, g => {
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) % 2 ? '#22262a' : '#ece6da'; g.fillRect(i * 128, j * 128, 128, 128); }
@@ -522,26 +533,40 @@ building(-H, -SW, SW, AL[0], 2, STYLES[1]);
 building(-H, -SW, AL[1], H, 2, STYLES[4]);
 building(SW, AL[0], SW, H, 2, STYLES[2]);
 building(AL[1], H, SW, H, 2, STYLES[3]);
-// Décor au-delà de la zone : rangées le long des rues + quelques hauteurs à l'horizon
-for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-  for (const along of ['z', 'x']) for (const [c0, c1] of ((sz > 0 && ((sx < 0 && along === 'x') || (sx > 0 && along === 'z'))) ? [[SW, AL[0]], [AL[1], H]] : [[SW, H]])) {
-    let a = H;
-    while (a < 75) {
-      const L = 6 + rnd() * 6, fl = 2 + Math.floor(rnd() * 4), st = pick(STYLES);
-      if (along === 'z') building(Math.min(sx * c0, sx * c1), Math.max(sx * c0, sx * c1), Math.min(sz * a, sz * (a + L)), Math.max(sz * a, sz * (a + L)), fl, st);
-      else building(Math.min(sx * a, sx * (a + L)), Math.max(sx * a, sx * (a + L)), Math.min(sz * c0, sz * c1), Math.max(sz * c0, sz * c1), fl, st);
-      a += L;
-    }
+// Ruelles arrière (2,2 m) : un anneau qui fait le tour de la zone (|x| ou |z| entre 12,5 et 14,7) et traverse les deux rues principales ;
+// les ruelles du Four et des Tanneurs y débouchent. Derrière l'anneau : îlots d'angle, et la place des Muses au sud-ouest.
+const LN = [H, H + 2.2], CB = 22, PL = { x0: -CB, x1: -LN[1], z0: LN[1], z1: CB, cx: -(LN[1] + CB) / 2, cz: (LN[1] + CB) / 2 };
+function decorRow(sx, sz, along, c0, c1, a) {
+  while (a < 75) {
+    const L = 6 + rnd() * 6, fl = 2 + Math.floor(rnd() * 4), st = pick(STYLES);
+    if (along === 'z') building(Math.min(sx * c0, sx * c1), Math.max(sx * c0, sx * c1), Math.min(sz * a, sz * (a + L)), Math.max(sz * a, sz * (a + L)), fl, st);
+    else building(Math.min(sx * a, sx * (a + L)), Math.max(sx * a, sx * (a + L)), Math.min(sz * c0, sz * c1), Math.max(sz * c0, sz * c1), fl, st);
+    a += L;
   }
+}
+// Décor au-delà de la zone : rangées le long des rues et des ruelles + quelques hauteurs à l'horizon
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+  decorRow(sx, sz, 'z', SW, H, LN[1]); decorRow(sx, sz, 'x', SW, H, LN[1]);
+  if (!(sx < 0 && sz > 0)) building(Math.min(sx * LN[1], sx * CB), Math.max(sx * LN[1], sx * CB), Math.min(sz * LN[1], sz * CB), Math.max(sz * LN[1], sz * CB), 2 + Math.floor(rnd() * 2), pick(STYLES));
+  decorRow(sx, sz, 'z', LN[1], CB, CB); decorRow(sx, sz, 'x', LN[1], CB, CB);
   for (let i = 0; i < 4; i++) {
-    const cx = sx * (22 + rnd() * 40), cz = sz * (22 + rnd() * 40), w = 7 + rnd() * 6;
+    const cx = sx * (31 + rnd() * 34), cz = sz * (31 + rnd() * 34), w = 7 + rnd() * 6;
     building(cx - w / 2, cx + w / 2, cz - w / 2, cz + w / 2, 4 + Math.floor(rnd() * 9), rnd() < .3 ? TOWER : pick(STYLES));
   }
 }
 // sol pavé des ruelles + caniveau central
 const cobble = tmat(cobbleT, { polygonOffset: true, polygonOffsetFactor: -1 }), gutter = lam(0x2e2b28, { polygonOffset: true, polygonOffsetFactor: -2 });
-addF(-FAR, -SW, AL[0], AL[1], .006, 1.6, cobble); addF(-FAR, -SW, 8.42, 8.58, .01, 1, gutter);
-addF(AL[0], AL[1], SW, FAR, .006, 1.6, cobble); addF(8.42, 8.58, SW, FAR, .01, 1, gutter);
+addF(-H, -SW, AL[0], AL[1], .006, 1.6, cobble); addF(-H, -SW, 8.42, 8.58, .01, 1, gutter);
+addF(AL[0], AL[1], SW, H, .006, 1.6, cobble); addF(8.42, 8.58, SW, H, .01, 1, gutter);
+{ const g0 = (LN[0] + LN[1]) / 2 - .08, g1 = g0 + .16;
+  for (const s of [-1, 1]) for (const [a, b] of [[-FAR, -SW], [SW, FAR]]) {
+    const xa = Math.min(s * LN[0], s * LN[1]), xb = Math.max(s * LN[0], s * LN[1]);
+    addF(xa, xb, a, b, .006, 1.6, cobble); addF(Math.min(s * g0, s * g1), Math.max(s * g0, s * g1), a, b, .01, 1, gutter);   // ruelles nord-sud
+    for (const [c, d] of (a < 0 ? [[-FAR, -LN[1]], [-LN[0], -SW]] : [[SW, LN[0]], [LN[1], FAR]])) {                         // ruelles est-ouest
+      addF(c, d, xa, xb, .006, 1.6, cobble); addF(c, d, Math.min(s * g0, s * g1), Math.max(s * g0, s * g1), .01, 1, gutter);
+    }
+  }
+}
 // passage couvert : un bout d'immeuble enjambe l'entrée de la ruelle sud
 add(sides(AL[0], AL[1], SW, 6.6, GH, GH + 6, 3, FH, .5), STYLES[2].up);
 add(flat(AL[0], AL[1], SW, 6.6, GH, 2, true), lam(0xd9cdb8));
@@ -567,6 +592,85 @@ bin(9.1, 7.0, alleyD.bin); crates(7.8, 11.7); pot(9.2, 12.0); pot(7.8, 9.6);
 const bulbs = [];
 for (const z of [7.2, 8.9, 10.6, 12.2]) for (let i = 0; i <= 10; i++) { const t = i / 10; bulbs.push([AL[0] + t * 2.2, 4.4 - Math.sin(Math.PI * t) * .45, z + t * .8]); }
 panel(tmat(signTex('PASSAGE DES TANNEURS', '#1f3f86', '#ffffff', 512, 128, 'bold 40px Georgia, serif')), AL[1] + .9, 4.3, SW - .02, 1.4, .3, Math.PI);
+// anneau de ruelles : lanternes murales, poubelles, plaques
+for (const [x, z, nx, nz] of [[-H, -8.5, -1, 0], [-H, 6, -1, 0], [-H, 11, -1, 0], [H, -8.5, 1, 0], [H, 8.5, 1, 0], [-8.5, -H, 0, -1], [8.5, -H, 0, -1], [-8.5, H, 0, 1], [6, H, 0, 1], [11, H, 0, 1],
+  [-LN[1], -18, 1, 0], [LN[1], 18, -1, 0], [18, -LN[1], 0, 1], [-18, LN[1], 0, -1]]) wallLamp(x, z, nx, nz);
+bin(-12.95, -10.6, alleyD.binY); bin(12.95, 10.9, alleyD.bin); bin(-6.2, -12.95, alleyD.bin); crates(14.3, -6.6); pot(11.2, 14.3); pot(-14.3, -11.2);
+obj(cyl, alleyD.pipe, -H - .06, 4.8, -6.0, .05, 9.6, .05); obj(cyl, alleyD.pipe, 10.4, 4.8, -H - .06, .05, 9.6, .05);
+panel(tmat(signTex('RUELLE DES POTIERS', '#1f3f86', '#ffffff', 512, 128, 'bold 46px Georgia, serif')), -LN[1] + .02 - 0, 4.3, -SW - 1.2, 1.2, .3, Math.PI / 2);
+panel(tmat(signTex('RUELLE DU PUITS', '#1f3f86', '#ffffff', 512, 128, 'bold 50px Georgia, serif')), SW + 1.2, 4.3, -LN[1] + .02, 1.2, .3, 0);
+panel(tmat(signTex('RUELLE DES CORDIERS', '#1f3f86', '#ffffff', 512, 128, 'bold 44px Georgia, serif')), LN[1] - .02, 4.3, SW + 1.2, 1.2, .3, -Math.PI / 2);
+panel(tmat(signTex('RUELLE DES VIGNES', '#1f3f86', '#ffffff', 512, 128, 'bold 48px Georgia, serif')), -SW - 1.2, 4.3, LN[1] - .02, 1.2, .3, Math.PI);
+
+/* ---------- Place des Muses : fontaine et statues grecques ---------- */
+addF(PL.x0, PL.x1, PL.z0, PL.z1, .007, 3, tmat(slabT, { polygonOffset: true, polygonOffsetFactor: -1 }));
+const marble = lam(0xece6da), marbleD = lam(0xd8d1c3), stoneF = lam(0xc9bfae), waterM = lam(0x5a9cb8, { transparent: true, opacity: .82 });
+{ // fontaine : bassin rond, colonne, vasque, eau qui retombe
+  const B = L(PL.cx, 0, PL.cz);
+  part(new THREE.LatheGeometry([[1.95, 0], [1.95, .12], [1.82, .16], [1.8, .52], [1.9, .56], [1.9, .64], [1.66, .64], [1.66, .58], [1.62, .2]].map(p => new THREE.Vector2(...p)), 40), stoneF, B);
+  part(new THREE.CircleGeometry(1.64, 40).rotateX(-Math.PI / 2), lam(0x6f8f96), B, L(0, .2, 0));
+  part(new THREE.CircleGeometry(1.65, 40).rotateX(-Math.PI / 2), waterM, B, L(0, .5, 0));
+  part(new THREE.LatheGeometry([[.42, .2], [.42, .36], [.3, .44], [.26, .6], [.16, .72], [.14, 1.35], [.2, 1.42], [.14, 1.48]].map(p => new THREE.Vector2(...p)), 24), marble, B);
+  part(new THREE.LatheGeometry([[.12, 1.45], [.5, 1.52], [.8, 1.66], [.84, 1.74], [.78, 1.74], [.48, 1.64], [.1, 1.6]].map(p => new THREE.Vector2(...p)), 32), marble, B);
+  part(new THREE.CircleGeometry(.79, 32).rotateX(-Math.PI / 2), waterM, B, L(0, 1.7, 0));
+  part(new THREE.LatheGeometry([[.1, 1.7], [.1, 1.86], [.06, 2.0], [.13, 2.08], [.13, 2.14], [.001, 2.24]].map(p => new THREE.Vector2(...p)), 16), marble, B);
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; part(new THREE.SphereGeometry(.12, 12, 8), marbleD, B, L(Math.cos(a) * 1.78, .68, Math.sin(a) * 1.78, 0, 0, 0, 1, .8, 1)); }
+  solid(PL.cx - 1.95, PL.cx + 1.95, PL.cz - 1.95, PL.cz + 1.95, .64);
+}
+// statue sur socle : 'athena' (casque, lance, bouclier), 'apollon' (lyre), 'muse' (bras levé, couronne)
+function statue(x, z, ry, kind, name) {
+  const B = L(x, 0, z, 0, ry, 0);
+  part(UB, stoneF, B, L(0, .08, 0, 0, 0, 0, 1.0, .16, 1.0)); part(UB, marbleD, B, L(0, .68, 0, 0, 0, 0, .74, 1.04, .74));
+  part(UB, stoneF, B, L(0, 1.24, 0, 0, 0, 0, .9, .1, .9)); part(UB, stoneF, B, L(0, .22, 0, 0, 0, 0, .86, .1, .86));
+  panel(tmat(signTex(name, '#ded7c8', '#4a4438', 512, 128, 'bold 64px Georgia, serif')), x + Math.sin(ry) * .372, .86, z + Math.cos(ry) * .372, .56, .14, ry);
+  const F = B.clone().multiply(L(0, 1.29, 0, 0, 0, 0, 1.05, 1.05, 1.05)), m = marble;
+  const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 4, 12);
+  const head = (y, helmet) => {
+    part(new THREE.CylinderGeometry(.05, .06, .14, 10), m, F, L(0, y - .14, 0));
+    part(new THREE.SphereGeometry(.105, 16, 12), m, F, L(0, y, .005, 0, 0, 0, .92, 1.12, 1));
+    part(new THREE.SphereGeometry(.03, 8, 6), m, F, L(0, y - .01, .1));                                  // nez
+    if (helmet) { part(new THREE.SphereGeometry(.12, 16, 10, 0, Math.PI * 2, 0, Math.PI * .55), m, F, L(0, y + .02, -.01)); part(UB, m, F, L(0, y + .14, -.03, 0, 0, 0, .025, .1, .26)); }
+    else for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; part(new THREE.SphereGeometry(.035, 8, 6), m, F, L(Math.cos(a) * .085, y + .07 + Math.sin(i * 2.1) * .015, Math.sin(a) * .085 - .02)); }
+  };
+  if (kind === 'apollon') {
+    // nu en contrapposto, drapé sur l'épaule, lyre dans la main gauche
+    part(cap(.075, .72), m, F, L(-.09, .48, 0, 0, 0, .03)); part(cap(.075, .72), m, F, L(.1, .5, .06, -.12, 0, -.06));
+    part(cap(.15, .18), m, F, L(0, 1.0, 0, 0, 0, .04, 1.05, 1, .72)); part(cap(.17, .28), m, F, L(0, 1.3, 0, 0, 0, -.04, 1, 1, .66));
+    part(cap(.06, .22), m, F, L(-.24, 1.38, 0, 0, 0, -.25)); part(cap(.05, .26), m, F, L(-.29, 1.1, .02, 0, 0, -.08));
+    part(cap(.06, .22), m, F, L(.24, 1.38, 0, 0, 0, .3)); part(cap(.05, .24), m, F, L(.3, 1.12, .08, -.7, 0, .1));
+    part(new THREE.CylinderGeometry(.2, .26, .5, 14, 1, true, -.6, 2.4), marbleD, F, L(.02, .98, 0, 0, 0, -.5, 1, 1, .8));   // drapé
+    part(new THREE.TorusGeometry(.12, .015, 6, 16, Math.PI), m, F, L(.34, 1.12, .2, 0, 0, 0));                          // lyre
+    part(UB, m, F, L(.34, 1.06, .2, 0, 0, 0, .26, .03, .03)); for (const dx of [-.06, 0, .06]) part(cyl, m, F, L(.34 + dx, 1.13, .2, 0, 0, 0, .005, .14, .005));
+    head(1.66, false);
+  } else {
+    // longue tunique (chiton) à plis, épaules, bras
+    part(new THREE.LatheGeometry([[.001, 0], [.27, 0], [.28, .06], [.24, .5], [.2, .9], [.17, 1.02], [.19, 1.2], [.2, 1.4], [.15, 1.5], [.05, 1.53]].map(p => new THREE.Vector2(...p)), 18), m, F);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; part(cap(.016, .78), m, F, L(Math.cos(a) * .222, .46, Math.sin(a) * .222, Math.sin(a) * .07, 0, -Math.cos(a) * .07)); }
+    part(cap(.07, .3), m, F, L(0, 1.43, 0, 0, 0, Math.PI / 2));
+    part(UB, marbleD, F, L(0, 1.05, 0, 0, 0, 0, .38, .05, .3));                                                         // ceinture
+    if (kind === 'athena') {
+      part(cap(.055, .26), m, F, L(.25, 1.28, .04, -.3, 0, .15)); part(cap(.05, .24), m, F, L(.29, 1.08, .17, -1.2, 0, 0));
+      part(cyl, m, F, L(.3, 1.2, .3, 0, 0, 0, .018, 2.4, .018)); part(new THREE.ConeGeometry(.04, .2, 8), m, F, L(.3, 2.5, .3));   // lance
+      part(cap(.055, .26), m, F, L(-.26, 1.25, 0, 0, 0, -.2)); part(cap(.05, .24), m, F, L(-.32, 1.0, .06, 0, 0, -.1));
+      part(new THREE.CylinderGeometry(.34, .34, .05, 28), marbleD, F, L(-.4, .82, .06, 0, 0, Math.PI / 2 - .12));           // bouclier
+      part(new THREE.SphereGeometry(.08, 12, 8), m, F, L(-.43, .82, .06, 0, 0, 0, .4, 1, 1));
+      head(1.67, true);
+    } else {
+      part(cap(.055, .26), m, F, L(.24, 1.58, .02, 0, 0, 2.6)); part(cap(.05, .24), m, F, L(.3, 1.88, .04, 0, 0, 2.9));      // bras levé
+      part(new THREE.TorusGeometry(.1, .02, 6, 16), lam(0xd6cfb9), F, L(.33, 2.07, .04, Math.PI / 2, 0, 0));                // couronne
+      part(cap(.055, .26), m, F, L(-.25, 1.26, .03, -.15, 0, -.12)); part(cap(.05, .24), m, F, L(-.28, 1.02, .12, -.9, 0, 0));
+      part(new THREE.CylinderGeometry(.06, .07, .3, 10), m, F, L(-.28, .95, .3, Math.PI / 2, 0, 0));                         // rouleau
+      head(1.67, false);
+    }
+  }
+  solid(x - .5, x + .5, z - .5, z + .5);
+}
+const faceF = (x, z) => Math.atan2(PL.cx - x, PL.cz - z);
+for (const [x, z, k, n] of [[PL.x0 + 1, PL.z0 + 1.7, 'athena', 'ΑΘΗΝΑ'], [PL.x0 + 1, PL.z1 - 1, 'apollon', 'ΑΠΟΛΛΩΝ'], [PL.x1 - 1.7, PL.z1 - 1, 'muse', 'ΚΑΛΛΙΟΠΗ']]) statue(x, z, faceF(x, z), k, n);
+bench(PL.x0 + .45, PL.cz, Math.PI / 2); solid(PL.x0 + .1, PL.x0 + .8, PL.cz - .95, PL.cz + .95, .9);
+bench(PL.cx, PL.z1 - .45, Math.PI); solid(PL.cx - .95, PL.cx + .95, PL.z1 - .8, PL.z1 - .1, .9);
+pot(PL.x1 - .5, PL.z1 - .5); pot(PL.x0 + .5, PL.z0 + .5);
+panel(tmat(signTex('PLACE DES MUSES', '#1f3f86', '#ffffff', 512, 128, 'bold 52px Georgia, serif')), PL.x0 + .02, 4.3, PL.z0 + 3.2, 1.3, .3, Math.PI / 2);
 // plaques de rue
 const plaque = (txt) => tmat(signTex(txt, '#1f3f86', '#ffffff', 512, 128, 'bold 50px Georgia, serif'));
 panel(plaque('RUE DES LILAS'), -SW + .02, 4.6, -SW - .5 - 0, 1.2, .3, Math.PI / 2);
@@ -718,6 +822,10 @@ instanced(new THREE.BoxGeometry(1, 1, 1), prods, (p, M) => M.compose(new V3(p[0]
 instanced(fruitGeo, fruits, (p, M) => M.compose(new V3(p[0], p[1], p[2]), _q.identity(), new V3(.05, .05, .05)));
 { const bm = new THREE.InstancedMesh(new THREE.SphereGeometry(.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe2a0 }), bulbs.length), M = new THREE.Matrix4();
   bulbs.forEach((b, i) => bm.setMatrixAt(i, M.makeTranslation(b[0], b[1], b[2]))); world.add(bm); }
+// fontaine : nappe d'eau qui retombe de la vasque (texture qui défile) et petit jet
+const waterSheet = new THREE.Mesh(new THREE.CylinderGeometry(.8, .9, 1.2, 32, 1, true), new THREE.MeshBasicMaterial({ map: waterT, transparent: true, opacity: .5, depthWrite: false, side: THREE.DoubleSide }));
+waterSheet.position.set(PL.cx, 1.1, PL.cz); world.add(waterSheet);
+const waterJet = new THREE.Mesh(new THREE.CylinderGeometry(.015, .05, .5, 10, 1, true), waterSheet.material); waterJet.position.set(PL.cx, 2.45, PL.cz); world.add(waterJet);
 // portes automatiques coulissantes
 const doorPanels = [];
 const ouvertT = signTex('OUVERT', '#b8322a', '#ffffff', 256, 96, 'bold 56px Archivo, sans-serif');
@@ -858,8 +966,10 @@ const crossEW = (c, s) => crossNS(c, s).map(([a, b]) => [b, a]);
 const ROUTES = [
   crossNS(3.3, -1), crossNS(4.05, 1), crossNS(-3.3, 1), crossNS(-4.05, -1),
   crossEW(3.3, 1), crossEW(4.05, -1), crossEW(-3.3, -1), crossEW(-4.05, 1),
-  [[-45, 8.5], [-3.5, 8.5], [-3.5, 45]],                               // sort de la ruelle du Four
-  [[45, 3.8], [8.5, 3.8], [8.5, 45]],                                   // entre dans le passage des Tanneurs
+  [[-13.6, 45], [-13.6, 8.5], [-3.5, 8.5], [-3.5, 45]],               // descend la ruelle des Potiers puis sort par la ruelle du Four
+  [[45, 3.8], [8.5, 3.8], [8.5, 13.6], [45, 13.6]],                    // passage des Tanneurs puis ruelle des Vignes
+  [[-45, 13.6], [-20, 13.6], [-16.3, 16.3, 6], [-13.6, 18], [-13.6, 45]], // s'arrête à la fontaine
+  [[13.6, 45], [13.6, -45]], [[-45, -13.6], [45, -13.6]],              // ruelles des Cordiers et du Puits
   [[-3.6, -45], [-3.6, -2.9], [3.6, -2.9], [45, -2.9]],                // traverse au nord du carrefour
   [[45, 2.9], [3.3, 2.9], [3.3, 45]],
   [[4.05, -45], [4.05, -8.5], [9.75, -8.5, 5], [4.05, -8.5], [4.05, 45]], // fait ses courses
@@ -965,7 +1075,7 @@ void main(){
   if(s.x<0.||s.x>1.||s.y<0.||s.y>1.){gl_FragColor=vec4(0.,0.,0.,1.);}
   else{vec3 col=mix(texture2D(tex,vec2((s.x+eye)*.5,s.y)).rgb,vec3(.06),fade);
     if(camOn>.5){ // petite vidéo de la caméra, en haut à droite (16:9), avec un liseré
-      float w=.3,h=w*asp*9./16.,b=.006;vec2 o=vec2(.62,.9-h),r=(s-o)/vec2(w,h);
+      float w=.15,h=w*asp*9./16.,b=.004;vec2 o=vec2(.77,.9-h),r=(s-o)/vec2(w,h);
       if(s.x>o.x-b&&s.x<o.x+w+b&&s.y>o.y-b*asp&&s.y<o.y+h+b*asp){
         if(r.x>=0.&&r.x<=1.&&r.y>=0.&&r.y<=1.){vec2 q=r-.5;float c=cos(rot),sn=sin(rot);vec2 t=vec2(c*q.x-sn*q.y,sn*q.x+c*q.y)+.5;col=pow(texture2D(cam,t).rgb,vec3(2.2));}
         else col=vec3(.85);
@@ -1001,7 +1111,7 @@ const headMap = new V3(), _inv = new THREE.Matrix4();
 function insideSolid(p) { for (const s of solids) if (p.x > s.x0 + .05 && p.x < s.x1 - .05 && p.z > s.z0 + .05 && p.z < s.z1 - .05 && p.y < s.y1) return true; return false; }
 function updateWorld(dt) {
   const ag = agentPts();
-  updateTraffic(dt, ag); updatePeds(dt);
+  updateTraffic(dt, ag); updatePeds(dt); waterT.offset.y += dt * 1.4;
   const d = Math.min(...ag.map(p => Math.hypot(p.x - SH.x0, p.z - SH.dz)));
   doorT += ((d < 2.6 ? 1 : 0) - doorT) * Math.min(1, dt * 2.5);
   const e = doorT * doorT * (3 - 2 * doorT);
@@ -1373,7 +1483,7 @@ function teleport(x, z) {
 }
 
 // --- carte : vue de dessus du quartier (rendue à l'ouverture), on vise un endroit et on touche l'écran
-const MAP_E = 19, MAP_S = .72;                       // demi-étendue de la carte (m) ; taille du panneau (m)
+const MAP_E = 24, MAP_S = .72;                       // demi-étendue de la carte (m) ; taille du panneau (m)
 const mapRT = new THREE.WebGLRenderTarget(1024, 1024, { samples: 2, colorSpace: THREE.SRGBColorSpace });
 const mapCam = new THREE.OrthographicCamera(-MAP_E, MAP_E, MAP_E, -MAP_E, 1, 120);
 mapCam.position.set(0, 80, 0); mapCam.up.set(0, 0, -1); mapCam.lookAt(0, 0, 0); world.add(mapCam);
@@ -1462,7 +1572,7 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, fal
 
 function collide(x, z) {
   const r = .25;
-  if (Math.abs(x) > 19 || Math.abs(z) > 19) return true;
+  if (Math.abs(x) > 70 || Math.abs(z) > 70) return true;
   for (const s of solids.concat(dynSolids)) if (s.y1 > .3 && x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) return true;
   return false;
 }
