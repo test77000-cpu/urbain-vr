@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 19 · voitures jamais bloquées, sans traduction</p>
+  <p class="small" id="ver">Version 20 · téléportation et carte</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1261,21 +1261,34 @@ function updateHands(now, headMatrix) {
   drawArm(arms[0], Lh.P, headMatrix); drawArm(arms[1], R.P, headMatrix);
 }
 
-/* ---------- Réglage dans la scène : écart des yeux (regarder vers le bas, viser − ou + du regard, toucher l'écran) ---------- */
+/* ---------- Panneau dans la scène (regarder vers le bas) : écart des lentilles, téléportation au centre, carte ----------
+   On vise un bouton du regard (il devient jaune) et on touche l'écran. */
 const ipdUI = new THREE.Group(); ipdUI.visible = false; scene.add(ipdUI);
 const uiCanvas = document.createElement('canvas'); uiCanvas.width = 512; uiCanvas.height = 192;
 const uiTex = new THREE.CanvasTexture(uiCanvas); uiTex.colorSpace = THREE.SRGBColorSpace;
 const uiMat = o => new THREE.MeshBasicMaterial({ fog: false, transparent: true, depthTest: false, ...o });
 const uiPanel = new THREE.Mesh(new THREE.PlaneGeometry(.48, .18), uiMat({ map: uiTex })); uiPanel.renderOrder = 10; ipdUI.add(uiPanel);
-const uiBtns = [-1, 1].map(d => {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.font = 'bold 110px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d < 0 ? '−' : '+', 64, 70);
+const BTN_OFF = 0x1f2a36, BTN_ON = 0xe0a21a;
+function makeBtn(label, w, h, round, font) {   // fond coloré + texte blanc ; userData.act = action au toucher
+  const c = document.createElement('canvas'); c.width = Math.round(256 * w / h); c.height = 256;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.font = `bold ${font}px system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, c.width / 2, 140);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const bg = new THREE.Mesh(new THREE.CircleGeometry(.05, 32), uiMat({ color: 0x1f2a36 }));
-  const fg = new THREE.Mesh(new THREE.PlaneGeometry(.08, .08), uiMat({ map: t }));
-  bg.position.set(d * .3, 0, 0); fg.position.z = .001; bg.add(fg); bg.renderOrder = 11; fg.renderOrder = 12;
-  bg.userData.d = d; ipdUI.add(bg); return bg;
-});
+  const geo = round ? new THREE.CircleGeometry(w / 2, 32) : new THREE.ShapeGeometry(new THREE.Shape().moveTo(-w / 2 + .02, -h / 2).lineTo(w / 2 - .02, -h / 2).quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + .02).lineTo(w / 2, h / 2 - .02).quadraticCurveTo(w / 2, h / 2, w / 2 - .02, h / 2).lineTo(-w / 2 + .02, h / 2).quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - .02).lineTo(-w / 2, -h / 2 + .02).quadraticCurveTo(-w / 2, -h / 2, -w / 2 + .02, -h / 2), 4);
+  const bg = new THREE.Mesh(geo, uiMat({ color: BTN_OFF, opacity: .92 }));
+  const fg = new THREE.Mesh(new THREE.PlaneGeometry(round ? w * .8 : w, round ? w * .8 : h), uiMat({ map: t }));
+  fg.position.z = .001; bg.add(fg); bg.renderOrder = 11; fg.renderOrder = 12;
+  return bg;
+}
+const setIpd = v => {
+  S.ipd = Math.min(80, Math.max(45, v)); saveSet(); drawUI();
+  const o = $('#o-ipd'), r = $('#s-ipd'); if (o) { o.textContent = S.ipd + ' mm'; r.value = S.ipd; }
+};
+const uiBtns = [];
+for (const d of [-1, 1]) { const b = makeBtn(d < 0 ? '−' : '+', .1, .1, true, 200); b.position.set(d * .3, 0, 0); b.userData.act = () => setIpd(S.ipd + d); ipdUI.add(b); uiBtns.push(b); }
+{
+  const c = makeBtn('Aller au centre', .23, .075, false, 120); c.position.set(-.125, -.145, 0); c.userData.act = () => teleport(0, 0); ipdUI.add(c); uiBtns.push(c);
+  const m = makeBtn('Carte', .23, .075, false, 130); m.position.set(.125, -.145, 0); m.userData.act = () => openMap(); ipdUI.add(m); uiBtns.push(m);
+}
 function drawUI() {
   const g = uiCanvas.getContext('2d'), W = 512, Hh = 192;
   g.clearRect(0, 0, W, Hh); g.fillStyle = 'rgba(14,20,28,.88)'; g.beginPath(); g.roundRect(4, 4, W - 8, Hh - 8, 36); g.fill();
@@ -1284,30 +1297,85 @@ function drawUI() {
   uiTex.needsUpdate = true;
 }
 drawUI();
-let uiHover = null, uiLook = 0;
-const _uf = new V3(), _uh = new V3(), _ut = new V3(), uiRay = new THREE.Raycaster();
+
+// --- téléportation : le point visé (coordonnées du plan, en mètres) passe sous vos pieds, le cap ne change pas
+function teleport(x, z) {
+  if (mode === 'xr') {
+    const th = world.rotation.y, c = Math.cos(th), s = Math.sin(th), h = _ut.setFromMatrixPosition(headM);
+    world.position.x = h.x - (c * x + s * z); world.position.z = h.z - (-s * x + c * z); world.updateMatrixWorld(true);
+    fade = 1;
+  } else { ctl.pos.x = x; ctl.pos.z = z; }
+  closeMap(); ipdUI.visible = false; uiShown = false;
+}
+
+// --- carte : vue de dessus du quartier (rendue à l'ouverture), on vise un endroit et on touche l'écran
+const MAP_E = 14, MAP_S = .56;                       // demi-étendue de la carte (m) ; taille du panneau (m)
+const mapRT = new THREE.WebGLRenderTarget(1024, 1024, { samples: 2, colorSpace: THREE.SRGBColorSpace });
+const mapCam = new THREE.OrthographicCamera(-MAP_E, MAP_E, MAP_E, -MAP_E, 1, 120);
+mapCam.position.set(0, 80, 0); mapCam.up.set(0, 0, -1); mapCam.lookAt(0, 0, 0); world.add(mapCam);
+const mapUI = new THREE.Group(); mapUI.visible = false; scene.add(mapUI);
+const mapFrame = new THREE.Mesh(new THREE.PlaneGeometry(MAP_S + .04, MAP_S + .13), uiMat({ color: 0x0e141c, opacity: .92 })); mapFrame.position.y = -.035; mapFrame.renderOrder = 10; mapUI.add(mapFrame);
+const mapPlane = new THREE.Mesh(new THREE.PlaneGeometry(MAP_S, MAP_S), uiMat({ map: mapRT.texture })); mapPlane.renderOrder = 11; mapUI.add(mapPlane);
+const dotG = new THREE.CircleGeometry(.011, 24);
+const meDot = new THREE.Mesh(dotG, uiMat({ color: 0x2f8cff })); meDot.renderOrder = 13; mapUI.add(meDot);
+const meDir = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([new V3(-.008, .008, 0), new V3(.008, .008, 0), new V3(0, .03, 0)]), uiMat({ color: 0x2f8cff, side: THREE.DoubleSide })); meDot.add(meDir);
+const aim = new THREE.Mesh(new THREE.RingGeometry(.011, .017, 24), uiMat({ color: 0xffcf3a })); aim.renderOrder = 14; aim.visible = false; mapUI.add(aim);
+const mapClose = makeBtn('Fermer', .16, .06, false, 130); mapClose.position.set(0, -MAP_S / 2 - .045, 0); mapClose.userData.act = () => closeMap(); mapUI.add(mapClose);
+let mapDirty = false, mapAim = null, uiShown = false;
+const toMap = (x, z, out) => out.set(x / MAP_E * MAP_S / 2, -z / MAP_E * MAP_S / 2, .002);
+function openMap() {
+  mapDirty = true; mapUI.visible = true; ipdUI.visible = false; uiShown = false;
+  const yaw = Math.atan2(_uf.x, _uf.z);                // devant vous, un peu sous les yeux
+  mapUI.position.copy(_uh).add(_ut.set(Math.sin(yaw) * .62, -.22, Math.cos(yaw) * .62)); mapUI.lookAt(_uh);
+}
+function closeMap() { mapUI.visible = false; aim.visible = false; mapAim = null; }
+function renderMap() {      // à appeler hors rendu XR
+  mapDirty = false;
+  const hidden = [...bounds, ...decals].filter(o => o.visible); hidden.forEach(o => o.visible = false);
+  world.updateMatrixWorld(true);
+  const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+  renderer.setRenderTarget(mapRT); renderer.setClearColor(0x2a3a2a, 1); renderer.clear(); renderer.render(world, mapCam);
+  renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); hidden.forEach(o => o.visible = true);
+}
+
+let uiHover = null;
+const _uf = new V3(), _uh = new V3(), _ut = new V3(), _um = new V3(), uiRay = new THREE.Raycaster();
 function updateUI(headMatrix, dt) {
   _uf.set(0, 0, -1).transformDirection(headMatrix); _uh.setFromMatrixPosition(headMatrix);
-  // apparaît quand on regarde nettement vers le bas, disparaît quand on relève la tête
-  if (!ipdUI.visible && _uf.y < -.55) {
-    ipdUI.visible = true; const yaw = Math.atan2(_uf.x, _uf.z);
+  uiHover = null; mapAim = null;
+  if (mapUI.visible) {
+    mapUI.updateMatrixWorld(true); uiRay.set(_uh, _uf);
+    // vous : position et direction du regard sur la carte (nord en haut)
+    toMap(headMap.x, headMap.z, meDot.position); meDot.position.z = .003;
+    const hd = _um.copy(_uf).transformDirection(_inv); meDot.rotation.z = Math.atan2(-hd.x, -hd.z);
+    const hit = uiRay.intersectObjects([mapPlane, mapClose], false)[0];
+    if (hit && hit.object === mapClose) uiHover = mapClose;
+    else if (hit && hit.object === mapPlane) {
+      const p = mapPlane.worldToLocal(hit.point.clone()), x = p.x / (MAP_S / 2) * MAP_E, z = -p.y / (MAP_S / 2) * MAP_E;
+      const ok = Math.abs(x) < H - .3 && Math.abs(z) < H - .3 && !insideSolid(_um.set(x, 1, z));
+      aim.visible = true; aim.position.set(p.x, p.y, .004); aim.material.color.setHex(ok ? 0xffcf3a : 0xff4030);
+      if (ok) mapAim = { x, z };
+    } else aim.visible = false;
+    mapClose.material.color.setHex(uiHover === mapClose ? BTN_ON : BTN_OFF);
+    return;
+  }
+  // panneau : apparaît quand on regarde nettement vers le bas, disparaît quand on relève la tête
+  if (!uiShown && _uf.y < -.55) {
+    uiShown = ipdUI.visible = true; const yaw = Math.atan2(_uf.x, _uf.z);
     ipdUI.position.copy(_uh).add(_ut.set(Math.sin(yaw) * .5, -.55, Math.cos(yaw) * .5)); ipdUI.lookAt(_uh);
-  } else if (ipdUI.visible && _uf.y > -.3) ipdUI.visible = false;
-  uiHover = null;
+  } else if (uiShown && _uf.y > -.3) uiShown = ipdUI.visible = false;
   if (!ipdUI.visible) return;
   ipdUI.updateMatrixWorld(true);
   uiRay.set(_uh, _uf);
   const hit = uiRay.intersectObjects([uiPanel, ...uiBtns], false)[0];
   if (hit) uiHover = uiBtns.includes(hit.object) ? hit.object : null;
-  for (const b of uiBtns) { b.material.color.setHex(b === uiHover ? 0xe0a21a : 0x1f2a36); b.scale.setScalar(b === uiHover ? 1.15 : 1); }
+  for (const b of uiBtns) { b.material.color.setHex(b === uiHover ? BTN_ON : BTN_OFF); b.scale.setScalar(b === uiHover ? 1.1 : 1); }
 }
-// un appui : règle l'écart si le regard vise − ou + (renvoie true), sinon laisse tirer
+// un appui : agit sur le bouton ou l'endroit de la carte visé (renvoie true), sinon laisse tirer
 function uiTap() {
+  if (mapUI.visible) { if (uiHover) uiHover.userData.act(); else if (mapAim) teleport(mapAim.x, mapAim.z); return true; }
   if (!ipdUI.visible) return false;
-  if (uiHover) {
-    S.ipd = Math.min(80, Math.max(45, S.ipd + uiHover.userData.d)); saveSet(); drawUI();
-    const o = $('#o-ipd'), r = $('#s-ipd'); if (o) { o.textContent = S.ipd + ' mm'; r.value = S.ipd; }
-  }
+  if (uiHover) uiHover.userData.act();
   return true; // pas de tir quand on regarde le panneau
 }
 
@@ -1444,6 +1512,7 @@ function xrFrame(frame, dt) {
   const target = lost ? .85 : insideSolid(headMap) ? .75 : 0;
   fade += (target - fade) * Math.min(1, dt * 4);
   renderer.xr.enabled = false;
+  if (mapDirty) renderMap();
   // écran en portrait (ou retourné) : image stéréo calculée en paysage puis tournée de l'angle « roll »
   const side = Math.abs(Math.sin(roll)) > .5, Wl = side ? xrRT.height : xrRT.width, Hl = side ? xrRT.width : xrRT.height;
   renderStereo(headM, Wl, Hl, fade);
@@ -1467,8 +1536,9 @@ renderer.setAnimationLoop((t, frame) => {
   updateWorld(dt);
   const now = performance.now();
   if (mode === 'preview') { handMode = 'rest'; updateHands(now, cam.matrixWorld); updateGun(now, dt); updateUI(cam.matrixWorld, dt); }
-  else { hands.L.g.visible = hands.R.g.visible = gun.visible = ipdUI.visible = false; arms.forEach(A => A.g.visible = false); }
+  else { hands.L.g.visible = hands.R.g.visible = gun.visible = ipdUI.visible = false; closeMap(); uiShown = false; arms.forEach(A => A.g.visible = false); }
   // toujours en vue stéréo : image gauche + image droite
+  if (mapDirty) renderMap();
   const sz = renderer.getDrawingBufferSize(_sz);
   renderStereo(cam.matrixWorld, sz.x, sz.y, mode === 'preview' && insideSolid(headMap) ? .75 : 0);
   renderer.setRenderTarget(null); renderer.render(postScene, postCam);
@@ -1497,7 +1567,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
