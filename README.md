@@ -1,0 +1,28 @@
+# Urbain VR — Quartier VR
+
+Jeu de réalité virtuelle pour smartphone placé dans un casque (type Cardboard).
+Une scène urbaine de 25 × 25 m que l'on parcourt **en marchant réellement** : la position est suivie
+par la caméra arrière du téléphone (WebXR + ARCore).
+
+- Carrefour de deux rues : trottoirs, passages piétons, lampadaires, arbres, voitures garées
+- Trois immeubles R+2 et une tour de 10 étages
+- Une épicerie au rez-de-chaussée, avec porte automatique, rayons, frigos et comptoir
+
+## Jouer
+
+1. Activer GitHub Pages : *Settings → Pages → Deploy from a branch → `main` / `(root)`*.
+2. Sur un téléphone **Android**, ouvrir dans **Chrome** : `https://test77000-cpu.github.io/urbain-vr/`
+   (« Google Play Services pour la RA » doit être installé ; iPhone non pris en charge).
+3. Laisser la caméra arrière à découvert (retirer le cache avant du casque).
+4. Se placer au milieu d'un bord d'un terrain plat et dégagé de 25 × 25 m, face à l'intérieur.
+5. Toucher « Entrer en VR », tourner le téléphone à l'horizontale, le glisser dans le casque.
+
+- Double appui sur l'écran / bouton du casque : revenir au point de départ.
+- Bouton Retour d'Android : quitter.
+- Réglages du casque (écart des yeux, angle de vue, lentilles, hauteur des yeux) dans le menu.
+- « Aperçu à l'écran » : visite au clavier/souris ou au doigt, sans casque.
+
+## ⚠️ Sécurité
+
+Dans le casque, on ne voit plus le monde réel. Utiliser un espace plat, totalement dégagé,
+d'au moins 25 × 25 m, avec une personne qui accompagne. Une grille rouge apparaît près des limites.
