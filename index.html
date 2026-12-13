@@ -29,6 +29,7 @@ li{margin:4px 0}
 .set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;margin:10px 0;font-size:14px}
 .set input{grid-column:1/-1;width:100%;accent-color:var(--acc);height:28px}
 .set output{font-variant-numeric:tabular-nums;color:var(--acc)}
+.set.chk{display:flex;gap:10px}.set.chk input{width:22px;flex:none;grid-column:auto}
 .small{font-size:13px;color:#a9b3bb}
 #hud[hidden],#joy[hidden]{display:none}
 #hud .bar{position:fixed;top:12px;right:12px;display:flex;gap:8px}
@@ -58,7 +59,7 @@ li{margin:4px 0}
       <li>Retirez ou ouvrez le cache avant du casque : <b>la caméra arrière doit voir le sol et les murs</b>, c'est elle qui suit vos pas.</li>
       <li>Placez-vous au milieu d'un des bords de votre zone, face à l'intérieur : c'est le point de départ, au milieu de la rue.</li>
       <li>Touchez « Entrer en VR », tournez le téléphone à l'horizontale, glissez-le dans le casque, restez immobile 2 secondes.</li>
-      <li>Levez les mains devant vous : la caméra les voit et elles apparaissent dans le jeu, avec un pistolet dans la main droite (un laser rouge montre où il vise). Un appui sur l'écran ou le bouton du casque : tirer. Deux appuis rapides : retour au départ. Bouton Retour d'Android pour quitter.</li>
+      <li>Levez les mains devant vous : la caméra les voit et elles apparaissent dans le jeu, avec un pistolet dans la main droite (un laser rouge montre où il vise). Un appui sur l'écran ou le bouton du casque : tirer. Deux appuis rapides : retour au départ. (Vous pouvez désactiver les mains dans « Réglages du casque ».) Bouton Retour d'Android pour quitter.</li>
     </ol>
   </details>
   <details><summary>Réglages du casque</summary>
@@ -66,7 +67,7 @@ li{margin:4px 0}
     <p class="small">Augmentez l'écart des yeux ou l'angle de vue si les objets semblent trop petits ou bougent quand vous tournez la tête. « Vue stéréo » dans l'aperçu permet de tester ces réglages.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 9 · pistolet fixe et main gauche en soutien</p>
+  <p class="small" id="ver">Version 10 · stéréo allégée, mains désactivables</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -86,7 +87,7 @@ const H = 12.5;                       // demi-taille de la zone jouable (25 m)
 const START = { x: 0, z: 10.5 };      // point de départ (au milieu de la rue, regard vers le nord = -z)
 
 /* ---------- Réglages ---------- */
-const DEF = { ipd: 63, fov: 85, k1: 0.22, k2: 0.10, shift: 0, eye: 1.60 };
+const DEF = { ipd: 63, fov: 85, k1: 0.22, k2: 0.10, shift: 0, eye: 1.60, hands: true };
 const SET_DEFS = [
   ['ipd', 'Écart des yeux', 50, 78, 1, ' mm'],
   ['fov', 'Angle de vue vertical', 55, 115, 1, '°'],
@@ -100,7 +101,9 @@ try { Object.assign(S, JSON.parse(localStorage.getItem('quartier-vr-set') || '{}
 const saveSet = () => { try { localStorage.setItem('quartier-vr-set', JSON.stringify(S)); } catch (e) {} };
 function drawSets() {
   $('#sets').innerHTML = SET_DEFS.map(([k, l, a, b, st, u]) =>
-    `<label class="set"><span>${l}</span><output id="o-${k}">${S[k]}${u}</output><input id="s-${k}" type="range" min="${a}" max="${b}" step="${st}" value="${S[k]}"></label>`).join('');
+    `<label class="set"><span>${l}</span><output id="o-${k}">${S[k]}${u}</output><input id="s-${k}" type="range" min="${a}" max="${b}" step="${st}" value="${S[k]}"></label>`).join('') +
+    `<label class="set chk"><input id="s-hands" type="checkbox"${S.hands ? ' checked' : ''}> <span>Mains et pistolet (la caméra suit vos mains)</span></label>`;
+  $('#s-hands').addEventListener('change', e => { S.hands = e.target.checked; saveSet(); });
   for (const [k, , , , , u] of SET_DEFS) $('#s-' + k).addEventListener('input', e => { S[k] = +e.target.value; $('#o-' + k).textContent = S[k] + u; saveSet(); });
 }
 drawSets();
@@ -1068,7 +1071,7 @@ const REST = [[0, -.055, .075], [-.005, -.035, .04], [-.03, -.01, .02], [-.04, .
   const c = REST.reduce((a, v) => a.add(v), new V3()).multiplyScalar(1 / 21);
   REST.forEach(v => v.sub(c).applyAxisAngle(new V3(0, 1, 0), .25).applyAxisAngle(new V3(1, 0, 0), .25).add(c));
 }
-const REST_OFF = new V3(.12, -.15, -.36);
+const REST_OFF = new V3(.11, -.17, -.5);
 function restHand(headMatrix) { REST.forEach((p, i) => hands.R.P[i].copy(p).add(REST_OFF).applyMatrix4(headMatrix)); }
 
 // modèles Blender (blender/mains_pistolet.py) : mains à squelette (un os par segment entre deux points MediaPipe) + pistolet détaillé
@@ -1208,7 +1211,7 @@ function unproject(nx, ny, D, out) {
 }
 const tmpP = Array.from({ length: 21 }, () => new V3());
 function trackHands(frame, pose, now) {
-  if (!landmarker || now - lastDet < 60) return;
+  if (!landmarker || now - lastDet < 140) return;
   const view = pose.views[0]; if (!view || !view.camera) return;
   const session = renderer.xr.getSession(), gl = renderer.getContext();
   camBinding = renderer.xr.getBinding() || camBinding || new XRWebGLBinding(session, gl);
@@ -1353,13 +1356,13 @@ async function startXR() {
   $('#xrmsg').textContent = '';
   try {
     audio();
-    const session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: ['camera-access'] });
+    const session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: S.hands ? ['camera-access'] : [] });
     renderer.xr.setReferenceSpaceType('local');
     await renderer.xr.setSession(session);
     mode = 'xr'; needCal = true; $('#menu').hidden = true;
-    handMode = (session.enabledFeatures || []).includes('camera-access') ? 'camera' : 'rest';
+    handMode = !S.hands ? 'off' : (session.enabledFeatures || []).includes('camera-access') ? 'camera' : 'rest';
     if (handMode === 'camera') loadHands().then(() => { if (!landmarker) handMode = 'rest'; });
-    session.addEventListener('select', () => { const t = performance.now(); if (t - lastSel < 350) needCal = true; else fire(); lastSel = t; });
+    session.addEventListener('select', () => { const t = performance.now(); if (t - lastSel < 350) needCal = true; else if (handMode !== 'off') fire(); lastSel = t; });
     session.addEventListener('end', () => { showMenu(); });
   } catch (err) {
     $('#xrmsg').textContent = 'Impossible de démarrer : ' + (err && err.message ? err.message : err);
@@ -1380,7 +1383,7 @@ function xrFrame(frame, dt) {
   updateWorld(dt);
   const now = performance.now();
   if (pose && handMode === 'camera') trackHands(frame, pose, now);
-  updateHands(now, headM); updateGun(now, dt);
+  if (handMode === 'off') hands.L.g.visible = hands.R.g.visible = gun.visible = false; else { updateHands(now, headM); updateGun(now, dt); }
   const target = lost ? .85 : insideSolid(headMap) ? .75 : 0;
   fade += (target - fade) * Math.min(1, dt * 4);
   renderer.xr.enabled = false;
