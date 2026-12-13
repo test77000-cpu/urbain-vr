@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 28 · vidéo de la caméra en bas à droite</p>
+  <p class="small" id="ver">Version 29 · vidéo de la caméra avec diagnostic</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1218,16 +1218,30 @@ function camDraw(gl, glTex, fb, w, h, flip) {
 }
 // petite vidéo de la caméra (en bas à droite de chaque œil) : copie de l'image caméra dans une texture du jeu, à chaque image
 const pipRT = new THREE.WebGLRenderTarget(384, 216, { depthBuffer: false });
-let pipInit = false, pipOn = false;
+let pipInit = false, pipOn = false, pipLast = 0, camStatus = '';
+// quand l'image manque, le cadre affiche la raison (diagnostic)
+const msgCanvas = document.createElement('canvas'); msgCanvas.width = 384; msgCanvas.height = 216;
+const msgTex = new THREE.CanvasTexture(msgCanvas);
+function setCamStatus(t) {
+  if (t === camStatus) return; camStatus = t;
+  const g = msgCanvas.getContext('2d'); g.fillStyle = '#20262e'; g.fillRect(0, 0, 384, 216);
+  g.fillStyle = '#ffcf5a'; g.font = 'bold 26px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('Caméra', 192, 50);
+  g.fillStyle = '#fff'; g.font = '21px system-ui,sans-serif';
+  const words = t.split(' '); let line = '', y = 92;
+  for (const w of words) { if (g.measureText(line + w).width > 350) { g.fillText(line, 192, y); line = ''; y += 28; } line += w + ' '; }
+  g.fillText(line, 192, y); msgTex.needsUpdate = true;
+}
 function copyCamera(frame, pose) {
-  const view = pose.views[0]; if (!view || !view.camera) return;
+  const view = pose.views[0];
+  if (!view || !view.camera) return setCamStatus('Chrome ne fournit pas l\'image de la caméra pour cette vue.');
   const session = renderer.xr.getSession(), gl = renderer.getContext();
-  camBinding = renderer.xr.getBinding() || camBinding || new XRWebGLBinding(session, gl);
-  let tex = null; try { tex = camBinding.getCameraImage(view.camera); } catch (e) {}
-  if (!tex) return;
+  let tex = null;
+  try { camBinding = renderer.xr.getBinding() || camBinding || new XRWebGLBinding(session, gl); tex = camBinding.getCameraImage(view.camera); }
+  catch (e) { return setCamStatus('Erreur : ' + (e && e.message || e)); }
+  if (!tex) return setCamStatus('Image de la caméra vide.');
   if (!pipInit) { renderer.initRenderTarget(pipRT); pipInit = true; }
   camDraw(gl, tex, renderer.properties.get(pipRT).__webglFramebuffer, 384, 216, false);
-  renderer.resetState(); pipOn = true;
+  renderer.resetState(); pipOn = true; pipLast = performance.now(); camStatus = 'ok';
 }
 function grabCamera(gl, glTex) {
   camProg(gl);
@@ -1526,7 +1540,7 @@ async function startXR() {
     } catch (e) { // navigateur sans profondeur : on repart sans elle
       session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: S.hands || S.pip ? ['camera-access'] : [] });
     }
-    const feats = [...(session.enabledFeatures || [])], camOn = feats.includes('camera-access'); camOnXR = camOn; pipOn = false;
+    const feats = [...(session.enabledFeatures || [])], camOn = feats.includes('camera-access'); camOnXR = camOn; pipOn = false; camStatus = ''; setCamStatus('En attente de l\'image…');
     depthOn = feats.includes('depth-sensing') && session.depthUsage !== 'gpu-optimized';
     // three.js lit la profondeur côté GPU s'il voit « depth-sensing » : on la lui cache, on la lit nous-mêmes côté CPU
     if (feats.includes('depth-sensing')) try { Object.defineProperty(session, 'enabledFeatures', { value: feats.filter(f => f !== 'depth-sensing') }); } catch (e) { depthOn = false; }
@@ -1580,6 +1594,7 @@ function xrFrame(frame, dt) {
   updateWorld(dt);
   const now = performance.now();
   if (pose && camOnXR && S.pip) copyCamera(frame, pose);
+  else if (S.pip && !camOnXR) setCamStatus('Chrome n\'a pas donné l\'accès à la caméra (fonction « camera-access » refusée ou non prise en charge).');
   if (pose && handMode === 'camera') {
     if (depthOn) trackDepth(frame, pose, now); trackHands(frame, pose, now);
     // tête en mouvement : la caméra voit mal le bras (image floue, profondeur en recalcul), on garde l'arme affichée
@@ -1594,7 +1609,7 @@ function xrFrame(frame, dt) {
   // écran en portrait (ou retourné) : image stéréo calculée en paysage puis tournée de l'angle « roll »
   const side = Math.abs(Math.sin(roll)) > .5, Wl = side ? xrRT.height : xrRT.width, Hl = side ? xrRT.width : xrRT.height;
   renderStereo(headM, Wl, Hl, fade);
-  post.uniforms.rot.value = roll; post.uniforms.camOn.value = pipOn && S.pip ? 1 : 0; post.uniforms.cam.value = pipRT.texture;
+  post.uniforms.rot.value = roll; const camLive = pipOn && performance.now() - pipLast < 500; post.uniforms.camOn.value = S.pip ? 1 : 0; post.uniforms.cam.value = camLive ? pipRT.texture : msgTex;
   renderer.setRenderTarget(xrRT); renderer.render(postScene, postCam);
   post.uniforms.rot.value = 0; post.uniforms.camOn.value = 0;
   renderer.xr.enabled = true;
