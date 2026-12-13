@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 26 · téléportation hors de la zone</p>
+  <p class="small" id="ver">Version 27 · orienté vers le centre après téléportation</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1314,11 +1314,17 @@ drawUI();
 
 // --- téléportation : le point visé (coordonnées du plan, en mètres) passe sous vos pieds, le cap ne change pas
 function teleport(x, z) {
+  // orientation : parallèle à la rue où l'on arrive, tourné vers le centre de la scène
+  let D = null;
+  if (Math.hypot(x, z) > .5) D = Math.abs(x) < Math.abs(z) ? { x: 0, z: -Math.sign(z) } : { x: -Math.sign(x), z: 0 };
+  const angD = D && Math.atan2(D.x, D.z);
   if (mode === 'xr') {
+    const e = headM.elements;
+    if (D) world.rotation.y = Math.atan2(-e[8], -e[10]) - angD;     // votre regard actuel devient la direction de la rue
     const th = world.rotation.y, c = Math.cos(th), s = Math.sin(th), h = _ut.setFromMatrixPosition(headM);
     world.position.x = h.x - (c * x + s * z); world.position.z = h.z - (-s * x + c * z); world.updateMatrixWorld(true);
     fade = 1;
-  } else { ctl.pos.x = x; ctl.pos.z = z; }
+  } else { ctl.pos.x = x; ctl.pos.z = z; if (D) { ctl.yaw = angD - Math.PI; ctl.pitch = 0; } }
   closeMap(); ipdUI.visible = false; uiShown = false;
 }
 
