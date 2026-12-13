@@ -58,7 +58,7 @@ li{margin:4px 0}
       <li>Retirez ou ouvrez le cache avant du casque : <b>la caméra arrière doit voir le sol et les murs</b>, c'est elle qui suit vos pas.</li>
       <li>Placez-vous au milieu d'un des bords de votre zone, face à l'intérieur : c'est le point de départ, au milieu de la rue.</li>
       <li>Touchez « Entrer en VR », tournez le téléphone à l'horizontale, glissez-le dans le casque, restez immobile 2 secondes.</li>
-      <li>Deux appuis rapides sur l'écran (ou le bouton du casque) vous replacent au départ, face au nord. Bouton Retour d'Android pour quitter.</li>
+      <li>Levez les mains devant vous : la caméra les voit et elles apparaissent dans le jeu, avec un pistolet dans la main droite (un laser rouge montre où il vise). Un appui sur l'écran ou le bouton du casque : tirer. Deux appuis rapides : retour au départ. Bouton Retour d'Android pour quitter.</li>
     </ol>
   </details>
   <details><summary>Réglages du casque</summary>
@@ -66,7 +66,7 @@ li{margin:4px 0}
     <p class="small">Augmentez l'écart des yeux ou l'angle de vue si les objets semblent trop petits ou bougent quand vous tournez la tête. « Vue stéréo » dans l'aperçu permet de tester ces réglages.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 5 · voitures et passants</p>
+  <p class="small" id="ver">Version 6 · mains et pistolet</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -992,6 +992,200 @@ function updateWorld(dt) {
   for (const b of bounds) { b.material.opacity = op; b.visible = op > .01; }
 }
 
+/* ---------- Mains suivies par la caméra du téléphone + pistolet dans la main droite ---------- */
+// 21 points par main (modèle MediaPipe Hand Landmarker), dessinés en articulations + phalanges + paume
+const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [0, 17], [17, 18], [18, 19], [19, 20]];
+const JR = [.024, .015, .012, .0105, .0095, .0125, .0105, .0095, .0085, .0125, .0105, .0095, .0085, .012, .01, .009, .008, .0115, .0095, .0085, .0075];
+const skinM = new THREE.MeshLambertMaterial({ color: 0xe2b391 }), palmIdx = [0, 1, 5, 0, 5, 9, 0, 9, 13, 0, 13, 17, 1, 2, 5];
+const sphG = new THREE.SphereGeometry(1, 10, 8), boneG = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
+function makeHandRig() {
+  const g = new THREE.Group(); g.visible = false;
+  const joints = new THREE.InstancedMesh(sphG, skinM, 21), bones = new THREE.InstancedMesh(boneG, skinM, BONES.length);
+  const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(63), 3)); pg.setIndex(palmIdx);
+  const palm = new THREE.Mesh(pg, new THREE.MeshLambertMaterial({ color: 0xe2b391, side: THREE.DoubleSide }));
+  for (const m of [joints, bones, palm]) { m.frustumCulled = false; g.add(m); }
+  scene.add(g);
+  return { g, joints, bones, palm, P: Array.from({ length: 21 }, () => new V3()), seen: -1e9, init: false };
+}
+const _hm = new THREE.Matrix4(), _hq = new THREE.Quaternion(), _hv = new V3(), _hs = new V3(), UPY = new V3(0, 1, 0);
+function drawHand(rig) {
+  const P = rig.P;
+  P.forEach((p, i) => rig.joints.setMatrixAt(i, _hm.compose(p, _hq.identity(), _hs.setScalar(JR[i]))));
+  BONES.forEach(([a, b], i) => {
+    _hv.subVectors(P[b], P[a]); const len = _hv.length();
+    const r = (i === 4 || i === 8 || i === 12 || i === 16 || i === 17) ? .013 : Math.min(JR[a], JR[b]) * .95;
+    _hq.setFromUnitVectors(UPY, _hv.normalize());
+    rig.bones.setMatrixAt(i, _hm.compose(_hs.addVectors(P[a], P[b]).multiplyScalar(.5), _hq, new V3(r, len, r)));
+  });
+  const pa = rig.palm.geometry.attributes.position; P.forEach((p, i) => pa.setXYZ(i, p.x, p.y, p.z)); pa.needsUpdate = true;
+  rig.palm.geometry.computeVertexNormals();
+  rig.joints.instanceMatrix.needsUpdate = rig.bones.instanceMatrix.needsUpdate = true;
+}
+const hands = { L: makeHandRig(), R: makeHandRig() };
+
+// pistolet (repère : canon vers -z, haut +y, origine en haut de la poignée)
+const gun = new THREE.Group(); gun.visible = false; scene.add(gun);
+{
+  const S0 = [], gp = (geo, c, m) => S0.push(vtx(geo, c, m));
+  gp(UB, 0x2c2f33, L(0, .024, -.075, 0, 0, 0, .026, .032, .19));            // culasse
+  for (let i = 0; i < 6; i++) gp(UB, 0x1a1c1f, L(0, .026, .0 - i * .007, 0, 0, 0, .027, .024, .003)); // stries
+  gp(UB, 0x1b1c1e, L(0, -.002, -.065, 0, 0, 0, .024, .02, .15));            // carcasse
+  gp(UB, 0x1b1c1e, L(0, -.062, .012, .28, 0, 0, .029, .115, .048));         // poignée
+  gp(UB, 0x2c2f33, L(0, -.12, .028, .28, 0, 0, .031, .012, .05));           // talon du chargeur
+  gp(new THREE.TorusGeometry(.021, .0035, 6, 14, Math.PI), 0x1b1c1e, L(0, -.012, -.05, 0, Math.PI / 2, Math.PI)); // pontet
+  gp(UB, 0x3a3d40, L(0, -.022, -.045, .25, 0, 0, .006, .022, .006));       // détente
+  gp(UB, 0x111111, L(0, .044, -.162, 0, 0, 0, .004, .008, .006)); gp(UB, 0x111111, L(0, .044, .005, 0, 0, 0, .018, .008, .006)); // organes de visée
+  gp(new THREE.CylinderGeometry(.0065, .0065, .006, 12).rotateX(Math.PI / 2), 0x050505, L(0, .022, -.171)); // bouche du canon
+  gun.add(new THREE.Mesh(mergeGeometries(S0), new THREE.MeshLambertMaterial({ vertexColors: true, envMap: envT, reflectivity: .18, combine: THREE.MixOperation })));
+}
+const MUZZLE = new V3(0, .022, -.175);
+// faisceau laser de visée et flamme de bouche
+const laser = new THREE.Mesh(new THREE.CylinderGeometry(.0012, .0012, 1, 4, 1, true).translate(0, .5, 0).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: .45, blending: THREE.AdditiveBlending, depthWrite: false }));
+laser.position.copy(MUZZLE); laser.scale.z = 12; gun.add(laser);
+const flashT = tex(64, 64, g => { const r = g.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, 'rgba(255,250,220,1)'); r.addColorStop(.3, 'rgba(255,190,80,.9)'); r.addColorStop(1, 'rgba(255,120,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }, false);
+const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashT, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+flash.position.copy(MUZZLE).add(new V3(0, 0, -.03)); flash.visible = false; gun.add(flash);
+const spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashT, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); spark.visible = false; scene.add(spark);
+// place le pistolet dans la main droite : canon dans l'axe poignet → articulations, haut = auriculaire → index
+const _f = new V3(), _k = new V3(), _x = new V3(), _b = new THREE.Matrix4();
+function gunInHand(P) {
+  _k.subVectors(P[5], P[17]).normalize();
+  _f.subVectors(P[9], P[0]); _f.addScaledVector(_k, -_f.dot(_k)).normalize();
+  _x.crossVectors(_k, _f.clone().negate()).normalize();
+  _b.makeBasis(_x, _k, _f.clone().negate());
+  gun.quaternion.setFromRotationMatrix(_b);
+  gun.position.addVectors(P[5], P[9]).multiplyScalar(.5).addScaledVector(_k, .012).addScaledVector(_x, -.004);
+}
+// main droite « au repos » (aperçu à l'écran, ou téléphone sans accès caméra) : points dans le repère de la tête
+const REST = [[0, -.055, .075], [-.005, -.035, .04], [-.03, -.01, .02], [-.04, .01, -.005], [-.04, .02, -.03],
+  [.01, .025, -.03], [-.005, .012, -.065], [-.02, .004, -.08], [-.03, 0, -.085],
+  [.01, .003, -.035], [-.012, .003, -.06], [-.035, .0, -.045], [-.036, -.002, -.02],
+  [.01, -.018, -.03], [-.01, -.018, -.052], [-.032, -.02, -.04], [-.033, -.021, -.018],
+  [.008, -.037, -.02], [-.006, -.038, -.038], [-.024, -.04, -.03], [-.026, -.041, -.012]].map(p => new V3(...p));
+const REST_OFF = new V3(.17, -.19, -.38);
+function restHand(headMatrix) { REST.forEach((p, i) => hands.R.P[i].copy(p).add(REST_OFF).applyMatrix4(headMatrix)); }
+
+// tir : flamme, recul, son, impact sur les façades
+let kick = 0, flashT0 = -1, sparkT0 = -1, actx = null;
+const decals = [], decalT = tex(64, 64, g => { const r = g.createRadialGradient(32, 32, 1, 32, 32, 30); r.addColorStop(0, 'rgba(10,10,10,1)'); r.addColorStop(.25, 'rgba(25,22,20,.95)'); r.addColorStop(.45, 'rgba(60,55,50,.5)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }, false);
+const decalM = new THREE.MeshBasicMaterial({ map: decalT, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8 });
+const ray = new THREE.Raycaster(); ray.far = 80;
+function audio() { try { actx = actx || new AudioContext(); if (actx.state === 'suspended') actx.resume(); } catch (e) {} }
+function bang() {
+  if (!actx) return;
+  const t = actx.currentTime, n = actx.sampleRate * .35, buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+  const src = actx.createBufferSource(), lp = actx.createBiquadFilter(), gn = actx.createGain();
+  src.buffer = buf; lp.type = 'lowpass'; lp.frequency.setValueAtTime(5000, t); lp.frequency.exponentialRampToValueAtTime(300, t + .3);
+  gn.gain.setValueAtTime(.9, t); gn.gain.exponentialRampToValueAtTime(.001, t + .35);
+  src.connect(lp).connect(gn).connect(actx.destination); src.start(t);
+  const o = actx.createOscillator(), og = actx.createGain(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(40, t + .15);
+  og.gain.setValueAtTime(.7, t); og.gain.exponentialRampToValueAtTime(.001, t + .18); o.connect(og).connect(actx.destination); o.start(t); o.stop(t + .2);
+}
+function fire() {
+  if (!gun.visible) return;
+  kick = 1; flashT0 = performance.now(); bang();
+  gun.updateMatrixWorld(true);
+  const o = MUZZLE.clone().applyMatrix4(gun.matrixWorld), dir = new V3(0, 0, -1).transformDirection(gun.matrixWorld);
+  ray.set(o, dir);
+  const targets = []; world.traverse(m => { if (m.isMesh && !m.isInstancedMesh && !m.isSprite && m.material !== blobM && m.material !== pedMat && !bounds.includes(m) && !cars.includes(m.parent) && m.geometry.attributes.position.count > 6) targets.push(m); });
+  const hit = ray.intersectObjects(targets, false)[0];
+  if (!hit || !hit.face) return;
+  const nW = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+  spark.position.copy(hit.point).addScaledVector(nW, .03); sparkT0 = performance.now();
+  const d = new THREE.Mesh(new THREE.PlaneGeometry(.07, .07), decalM);
+  const local = world.worldToLocal(hit.point.clone()), nL = nW.clone().transformDirection(_inv.copy(world.matrixWorld).invert());
+  d.position.copy(local).addScaledVector(nL, .004); d.lookAt(d.position.clone().add(nL)); d.rotateZ(Math.random() * 6);
+  world.add(d); decals.push(d); if (decals.length > 40) world.remove(decals.shift());
+}
+function updateGun(now, dt) {
+  kick = Math.max(0, kick - dt * 9);
+  if (gun.visible && kick > 0) gun.rotateX(kick * .35);
+  flash.visible = now - flashT0 < 55; if (flash.visible) flash.scale.setScalar(.07 + Math.random() * .05);
+  spark.visible = now - sparkT0 < 90; if (spark.visible) spark.scale.setScalar(.12 + Math.random() * .08);
+}
+
+// --- suivi des mains : image de la caméra (WebXR « camera-access ») → MediaPipe ---
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+let landmarker = null, mpLoading = null, camBinding = null, lastDet = 0;
+function loadHands() {
+  return mpLoading = mpLoading || (async () => {
+    const { FilesetResolver, HandLandmarker } = await import(MP + '/vision_bundle.mjs');
+    const fs = await FilesetResolver.forVisionTasks(MP + '/wasm');
+    landmarker = await HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5 });
+  })().catch(e => { console.warn('Suivi des mains indisponible :', e); landmarker = null; });
+}
+// copie réduite de l'image caméra (texture WebGL opaque) pour la détection
+const CW = 320, CH = 180, camPix = new Uint8Array(CW * CH * 4);
+let camGL = null;
+function grabCamera(gl, glTex) {
+  if (!camGL) {
+    const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    const pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, '#version 300 es\nout vec2 uv;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));uv=p;gl_Position=vec4(p*2.-1.,0.,1.);}'));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, '#version 300 es\nprecision mediump float;uniform sampler2D t;in vec2 uv;out vec4 c;void main(){c=texture(t,vec2(uv.x,1.-uv.y));}'));
+    gl.linkProgram(pr);
+    const tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, CW, CH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tx, 0);
+    camGL = { pr, fb, vao: gl.createVertexArray(), loc: gl.getUniformLocation(pr, 't') };
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, camGL.fb); gl.viewport(0, 0, CW, CH);
+  for (const c of [gl.DEPTH_TEST, gl.BLEND, gl.SCISSOR_TEST, gl.CULL_FACE, gl.STENCIL_TEST]) gl.disable(c);
+  gl.colorMask(true, true, true, true);
+  gl.useProgram(camGL.pr); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, glTex); gl.uniform1i(camGL.loc, 0);
+  gl.bindVertexArray(camGL.vao); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.readPixels(0, 0, CW, CH, gl.RGBA, gl.UNSIGNED_BYTE, camPix);
+  gl.bindVertexArray(null);
+  renderer.resetState();
+  return new ImageData(new Uint8ClampedArray(camPix.buffer), CW, CH);
+}
+// point de l'image (0..1) + profondeur → repère de la scène, avec la projection et la pose de la vue au moment de la prise
+const _pj = new THREE.Matrix4(), _vw = new THREE.Matrix4();
+function unproject(nx, ny, D, out) {
+  const e = _pj.elements, ndx = nx * 2 - 1, ndy = 1 - ny * 2;
+  return out.set((ndx + e[8]) / e[0] * D, (ndy + e[9]) / e[5] * D, -D).applyMatrix4(_vw);
+}
+const tmpP = Array.from({ length: 21 }, () => new V3());
+function trackHands(frame, pose, now) {
+  if (!landmarker || now - lastDet < 60) return;
+  const view = pose.views[0]; if (!view || !view.camera) return;
+  const session = renderer.xr.getSession(), gl = renderer.getContext();
+  camBinding = renderer.xr.getBinding() || camBinding || new XRWebGLBinding(session, gl);
+  const tex = camBinding.getCameraImage(view.camera); if (!tex) return;
+  lastDet = now;
+  _pj.fromArray(view.projectionMatrix); _vw.fromArray(view.transform.matrix);
+  let res; try { res = landmarker.detectForVideo(grabCamera(gl, tex), now); } catch (e) { return; }
+  const found = (res.landmarks || []).map((lm, i) => ({ lm, wl: res.worldLandmarks[i] }));
+  // main droite = la plus à droite de l'image (vue à la première personne)
+  found.sort((a, b) => a.lm[0].x - b.lm[0].x);
+  const sides = found.length === 2 ? ['L', 'R'] : found.length === 1 ? [found[0].lm[0].x > .42 ? 'R' : 'L'] : [];
+  sides.forEach((side, i) => {
+    const { lm, wl } = found[i], e = _pj.elements;
+    // distance de la main : taille apparente de la paume comparée à sa taille réelle (mètres)
+    let real = 0, img = 0;
+    for (const [a, b] of [[0, 5], [0, 17], [5, 17], [0, 9]]) {
+      real += Math.hypot(wl[a].x - wl[b].x, wl[a].y - wl[b].y);
+      img += Math.hypot((lm[a].x - lm[b].x) * 2 / e[0], (lm[a].y - lm[b].y) * 2 / e[5]);
+    }
+    const D = Math.min(1.0, Math.max(.15, real / Math.max(img, 1e-4)));
+    const anchor = unproject(lm[9].x, lm[9].y, D, new V3());
+    const rot = new THREE.Matrix4().extractRotation(_vw);
+    wl.forEach((w, j) => tmpP[j].set(w.x - wl[9].x, -(w.y - wl[9].y), -(w.z - wl[9].z)).applyMatrix4(rot).add(anchor));
+    const rig = hands[side];
+    rig.P.forEach((p, j) => rig.init ? p.lerp(tmpP[j], .65) : p.copy(tmpP[j]));
+    rig.init = true; rig.seen = now;
+  });
+}
+let handMode = 'rest'; // 'camera' : mains vues par la caméra ; 'rest' : main droite et pistolet en position fixe
+function updateHands(now, headMatrix) {
+  if (handMode === 'rest') { restHand(headMatrix); hands.R.seen = now; hands.R.init = true; }
+  for (const k of ['L', 'R']) { const r = hands[k]; r.g.visible = now - r.seen < 250; if (r.g.visible) drawHand(r); else r.init = false; }
+  gun.visible = hands.R.g.visible;
+  if (gun.visible) gunInHand(hands.R.P);
+}
+
 /* ---------- Modes : menu, aperçu, VR ---------- */
 let mode = 'menu', stereoPreview = false, fade = 0, last = 0;
 const cam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .05, 420);
@@ -1019,7 +1213,7 @@ function updatePreview(dt) {
   cam.position.copy(ctl.pos); cam.rotation.set(ctl.pitch, ctl.yaw, 0);
 }
 // commandes de l'aperçu
-addEventListener('keydown', e => { if (mode === 'preview') { ctl.keys[e.code] = true; if (e.code === 'KeyV') toggleStereo(); } });
+addEventListener('keydown', e => { if (mode === 'preview') { ctl.keys[e.code] = true; if (e.code === 'KeyV') toggleStereo(); if ((e.code === 'Space' || e.code === 'KeyF') && !e.repeat) { audio(); fire(); e.preventDefault(); } } });
 addEventListener('keyup', e => { ctl.keys[e.code] = false; });
 const ptrs = new Map();
 canvas.addEventListener('pointerdown', e => {
@@ -1039,7 +1233,7 @@ canvas.addEventListener('pointermove', e => {
   }
   p.x = e.clientX; p.y = e.clientY;
 });
-const endPtr = e => { const p = ptrs.get(e.pointerId); if (p && p.joy) { ctl.jx = ctl.jy = 0; $('#joy i').style.transform = ''; $('#joy').hidden = !matchMedia('(pointer:coarse)').matches; } ptrs.delete(e.pointerId); };
+const endPtr = e => { const p = ptrs.get(e.pointerId); if (p && !p.joy && e.type === 'pointerup' && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 6) { audio(); fire(); } if (p && p.joy) { ctl.jx = ctl.jy = 0; $('#joy i').style.transform = ''; $('#joy').hidden = !matchMedia('(pointer:coarse)').matches; } ptrs.delete(e.pointerId); };
 canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
 
 function toggleStereo() { stereoPreview = !stereoPreview; $('#st').textContent = stereoPreview ? 'Vue normale' : 'Vue stéréo'; }
@@ -1051,7 +1245,7 @@ $('#pv').addEventListener('click', () => {
   ctl.pos.set(START.x, S.eye, START.z); ctl.yaw = 0; ctl.pitch = 0;
   const touch = matchMedia('(pointer:coarse)').matches;
   $('#joy').hidden = !touch; $('#joy').style.top = ''; $('#joy').style.left = ''; $('#joy').style.bottom = '';
-  $('#help').textContent = touch ? 'Pouce gauche : marcher · glisser à droite : regarder. L\'épicerie est devant à droite.' : 'ZQSD / WASD ou flèches : marcher · Maj : courir · glisser la souris : regarder · V : vue stéréo. L\'épicerie est devant à droite.';
+  $('#help').textContent = touch ? 'Pouce gauche : marcher · glisser à droite : regarder · toucher : tirer.' : 'ZQSD / WASD ou flèches : marcher · Maj : courir · glisser la souris : regarder · clic ou Espace : tirer · V : vue stéréo.';
 });
 
 // --- VR (WebXR, session « immersive-ar » pour le suivi 6DoF par la caméra) ---
@@ -1068,11 +1262,14 @@ function calibrate(m) {
 async function startXR() {
   $('#xrmsg').textContent = '';
   try {
-    const session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: [] });
+    audio();
+    const session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: ['camera-access'] });
     renderer.xr.setReferenceSpaceType('local');
     await renderer.xr.setSession(session);
     mode = 'xr'; needCal = true; $('#menu').hidden = true;
-    session.addEventListener('select', () => { const t = performance.now(); if (t - lastSel < 550) needCal = true; lastSel = t; });
+    handMode = (session.enabledFeatures || []).includes('camera-access') ? 'camera' : 'rest';
+    if (handMode === 'camera') loadHands().then(() => { if (!landmarker) handMode = 'rest'; });
+    session.addEventListener('select', () => { const t = performance.now(); if (t - lastSel < 350) needCal = true; else fire(); lastSel = t; });
     session.addEventListener('end', () => { showMenu(); });
   } catch (err) {
     $('#xrmsg').textContent = 'Impossible de démarrer : ' + (err && err.message ? err.message : err);
@@ -1091,6 +1288,9 @@ function xrFrame(frame, dt) {
   _inv.copy(world.matrixWorld).invert();
   headMap.setFromMatrixPosition(headM).applyMatrix4(_inv);
   updateWorld(dt);
+  const now = performance.now();
+  if (pose && handMode === 'camera') trackHands(frame, pose, now);
+  updateHands(now, headM); updateGun(now, dt);
   const target = lost ? .85 : insideSolid(headMap) ? .75 : 0;
   fade += (target - fade) * Math.min(1, dt * 4);
   renderer.xr.enabled = false;
@@ -1110,6 +1310,9 @@ renderer.setAnimationLoop((t, frame) => {
   cam.updateMatrixWorld();
   headMap.copy(cam.position);
   updateWorld(dt);
+  const now = performance.now();
+  if (mode === 'preview') { handMode = 'rest'; updateHands(now, cam.matrixWorld); updateGun(now, dt); }
+  else { hands.L.g.visible = hands.R.g.visible = gun.visible = false; }
   if (mode === 'preview' && stereoPreview) {
     const sz = renderer.getDrawingBufferSize(new THREE.Vector2());
     renderStereo(cam.matrixWorld, sz.x, sz.y, insideSolid(headMap) ? .75 : 0);
@@ -1140,7 +1343,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { ctl, S, exportNear, isBaked: () => baked, dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals }, dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
