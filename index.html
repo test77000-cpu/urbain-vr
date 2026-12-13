@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 23 · sans grille de sécurité</p>
+  <p class="small" id="ver">Version 24 · arme dès qu'un objet est à moins de 50 cm</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1206,8 +1206,9 @@ function grabCamera(gl, glTex) {
   renderer.resetState();
   return new ImageData(new Uint8ClampedArray(camPix.buffer), CW, CH);
 }
-// objet à moins d'un mètre devant la caméra (votre bras) d'après la carte de profondeur d'ARCore → l'arme apparaît
+// objet à moins de 50 cm devant la caméra (votre bras) d'après la carte de profondeur d'ARCore → l'arme apparaît
 let depthOn = false, lastDepth = 0, nearCount = 0;
+const NEAR_ARM = .5; // distance (m) en dessous de laquelle on considère que c'est votre bras
 function trackDepth(frame, pose, now) {
   if (now - lastDepth < 100) return; lastDepth = now;
   const view = pose.views[0]; let di = null;
@@ -1216,10 +1217,10 @@ function trackDepth(frame, pose, now) {
   let near = 0;
   for (let i = 0; i < 9; i++) for (let j = 0; j < 7; j++) {
     let d; try { d = di.getDepthInMeters(.1 + i * .1, .2 + j * .11); } catch (e) { continue; }
-    if (d > .05 && d < 1) near++;
+    if (d > .05 && d < NEAR_ARM) near++;
   }
   nearCount = near;
-  if (near >= 3) hands.R.camSeen = now;   // au moins 3 points sur 63 à moins d'un mètre
+  if (near >= 3) hands.R.camSeen = now;   // au moins 3 points sur 63 à moins de 50 cm
 }
 function trackHands(frame, pose, now) {
   if (!landmarker || now - lastDet < (now - hands.R.camSeen < 1500 ? 500 : 200)) return;
