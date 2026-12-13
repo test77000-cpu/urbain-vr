@@ -67,7 +67,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 14 · toujours en stéréo, sans cercle blanc</p>
+  <p class="small" id="ver">Version 15 · scène toujours horizontale</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -944,8 +944,8 @@ for (const [x, z, ry] of [[0, -H, 0], [0, H, Math.PI], [-H, 0, Math.PI / 2], [H,
 const eyeRT = new THREE.WebGLRenderTarget(2, 2, { samples: 4, colorSpace: THREE.SRGBColorSpace });
 const eyeCams = [new THREE.PerspectiveCamera(85, 1, .05, 420), new THREE.PerspectiveCamera(85, 1, .05, 420)];
 const post = new THREE.ShaderMaterial({
-  uniforms: { tex: { value: eyeRT.texture }, k1: { value: 0 }, k2: { value: 0 }, shift: { value: 0 }, asp: { value: 1 }, fade: { value: 0 } },
-  vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  uniforms: { tex: { value: eyeRT.texture }, rot: { value: 0 }, k1: { value: 0 }, k2: { value: 0 }, shift: { value: 0 }, asp: { value: 1 }, fade: { value: 0 } },
+  vertexShader: 'uniform float rot;varying vec2 vUv;void main(){vUv=uv;float c=cos(rot),s=sin(rot);gl_Position=vec4(c*position.x-s*position.y,s*position.x+c*position.y,0.,1.);}',
   fragmentShader: `uniform sampler2D tex;uniform float k1,k2,shift,asp,fade;varying vec2 vUv;
 void main(){
   float eye=vUv.x<.5?0.:1.;
@@ -1348,7 +1348,8 @@ $('#pv').addEventListener('click', () => {
 
 // --- VR (WebXR, session « immersive-ar » pour le suivi 6DoF par la caméra) ---
 let needCal = false, lastSel = 0, lost = false;
-const headM = new THREE.Matrix4(), _hp = new V3();
+const headM = new THREE.Matrix4(), _hp = new V3(), _rz = new THREE.Matrix4();
+let roll = 0; // rotation de l'image (0, ±90°, 180°) pour garder la scène horizontale
 function calibrate(m) {
   const e = m.elements, hx = e[12], hy = e[13], hz = e[14];
   const th = Math.atan2(e[8], e[10]);             // cap horizontal du regard
@@ -1364,7 +1365,7 @@ async function startXR() {
     const session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: S.hands ? ['camera-access'] : [] });
     renderer.xr.setReferenceSpaceType('local');
     await renderer.xr.setSession(session);
-    mode = 'xr'; needCal = true; $('#menu').hidden = true;
+    mode = 'xr'; needCal = true; roll = 0; $('#menu').hidden = true;
     handMode = !S.hands ? 'off' : (session.enabledFeatures || []).includes('camera-access') ? 'camera' : 'rest';
     if (handMode === 'camera') loadHands().then(() => { if (!landmarker) handMode = 'rest'; });
     session.addEventListener('select', () => { const t = performance.now(); if (t - lastSel < 350) needCal = true; else if (!uiTap() && handMode !== 'off') fire(); lastSel = t; });
@@ -1380,6 +1381,13 @@ function xrFrame(frame, dt) {
   const pose = frame.getViewerPose(renderer.xr.getReferenceSpace());
   if (pose) {
     headM.fromArray(pose.transform.matrix);
+    // téléphone tenu autrement qu'au lancement (ex. VR lancée en vertical) : on remet la scène droite d'après la gravité
+    const e = headM.elements, ux = e[1], uy = e[5];
+    if (Math.hypot(ux, uy) > .75) {
+      const raw = Math.atan2(-ux, uy), d = Math.atan2(Math.sin(raw - roll), Math.cos(raw - roll));
+      if (Math.abs(d) > Math.PI / 3) roll = Math.round(raw / (Math.PI / 2)) * (Math.PI / 2); // marge : pas de bascule quand on penche un peu la tête
+    }
+    headM.multiply(_rz.makeRotationZ(roll));
     if (needCal) { calibrate(headM); needCal = false; fade = 1; }
     lost = !!pose.emulatedPosition;
   } else lost = true;
@@ -1393,8 +1401,12 @@ function xrFrame(frame, dt) {
   const target = lost ? .85 : insideSolid(headMap) ? .75 : 0;
   fade += (target - fade) * Math.min(1, dt * 4);
   renderer.xr.enabled = false;
-  renderStereo(headM, xrRT.width, xrRT.height, fade);
+  // écran en portrait (ou retourné) : image stéréo calculée en paysage puis tournée de l'angle « roll »
+  const side = Math.abs(Math.sin(roll)) > .5, Wl = side ? xrRT.height : xrRT.width, Hl = side ? xrRT.width : xrRT.height;
+  renderStereo(headM, Wl, Hl, fade);
+  post.uniforms.rot.value = roll;
   renderer.setRenderTarget(xrRT); renderer.render(postScene, postCam);
+  post.uniforms.rot.value = 0;
   renderer.xr.enabled = true;
 }
 
