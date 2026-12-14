@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 44 · on descend de l'hélicoptère à 2 m, dans la rue</p>
+  <p class="small" id="ver">Version 45 · posé : un toucher suffit pour descendre</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -2025,7 +2025,7 @@ function updateHeli(headMatrix, dt) {
       shiftMap(dx, dz); setElev(ny);
       if (land && ny - f < .02 && gy < 0 && heli.go) {   // posé
         heli.st = 'landed'; heli.go = false; heli.vx = heli.vy = heli.vz = 0; blip(false);
-        hShow('descendre', "Vous êtes posé. Voulez-vous descendre de l'hélicoptère ?", [['Descendre', heliLeave], ['Repartir', () => { hHide(); heli.st = 'takeoff'; heli.lift = heli.y + 2.5; blip(true); }]]);
+        hShow('descendre', "Vous êtes posé. Touchez l'écran pour descendre (ou visez « Repartir »).", [['Descendre', heliLeave], ['Repartir', () => { hHide(); heli.st = 'takeoff'; heli.lift = heli.y + 2.5; blip(true); }]]);
       }
     }
     if (heliSnd) heliSnd.g.gain.setTargetAtTime(.12 + .1 * Math.min(1, Math.hypot(heli.vx, heli.vy, heli.vz) / HELI_V), actx.currentTime, .3);
@@ -2101,6 +2101,7 @@ function updateElevUI(headMatrix) {
 function uiTap() {
   if (mapUI.visible) { if (uiHover) uiHover.userData.act(); else if (mapAim) teleport(mapAim.x, mapAim.z); return true; }
   if (hUI.visible && hHover) { hHover.userData.act(); return true; }
+  if (heli.riding && heli.st === 'landed') { heliLeave(); return true; }   // posé : un toucher (hors « Repartir ») = on descend
   if (heli.riding) { if (heli.st === 'flying') { heli.go = !heli.go; blip(heli.go); } return true; }   // en vol : un toucher = s'arrêter / repartir
   if (elHover) { elHover.userData.act(); return true; }
   if (talkUI.visible) { if (tkHover) tkHover.userData.act(); return true; }   // pas de tir pendant la conversation
