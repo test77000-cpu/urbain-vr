@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 38 · ascenseur automatique après 5 s</p>
+  <p class="small" id="ver">Version 39 · aperçu à l'écran en une seule image</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1208,19 +1208,19 @@ for (const [x, z, ry] of [[0, -H, 0], [0, H, Math.PI], [-H, 0, Math.PI / 2], [H,
 const eyeRT = new THREE.WebGLRenderTarget(2, 2, { samples: 2, colorSpace: THREE.SRGBColorSpace });
 const eyeCams = [new THREE.PerspectiveCamera(85, 1, .05, 420), new THREE.PerspectiveCamera(85, 1, .05, 420)];
 const post = new THREE.ShaderMaterial({
-  uniforms: { tex: { value: eyeRT.texture }, cam: { value: null }, camOn: { value: 0 }, rot: { value: 0 }, k1: { value: 0 }, k2: { value: 0 }, shift: { value: 0 }, asp: { value: 1 }, fade: { value: 0 } },
+  uniforms: { tex: { value: eyeRT.texture }, cam: { value: null }, camOn: { value: 0 }, rot: { value: 0 }, k1: { value: 0 }, k2: { value: 0 }, shift: { value: 0 }, asp: { value: 1 }, fade: { value: 0 }, mono: { value: 0 } },
   vertexShader: 'uniform float rot;varying vec2 vUv;void main(){vUv=uv;float c=cos(rot),s=sin(rot);gl_Position=vec4(c*position.x-s*position.y,s*position.x+c*position.y,0.,1.);}',
-  fragmentShader: `uniform sampler2D tex,cam;uniform float k1,k2,shift,asp,fade,camOn,rot;varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tex,cam;uniform float k1,k2,shift,asp,fade,camOn,rot,mono;varying vec2 vUv;
 void main(){
-  float eye=vUv.x<.5?0.:1.;
-  vec2 e=vec2(fract(vUv.x*2.),vUv.y);
+  float eye=mono>.5?0.:(vUv.x<.5?0.:1.);
+  vec2 e=mono>.5?vUv:vec2(fract(vUv.x*2.),vUv.y);
   vec2 c=vec2(.5+(eye<.5?shift:-shift),.5);
   vec2 p=(e-c)*2.;p.x*=asp;
   float r2=dot(p,p);
   vec2 q=p*(1.+k1*r2+k2*r2*r2)/(1.+k1+k2);
   q.x/=asp;vec2 s=q*.5+.5;
   if(s.x<0.||s.x>1.||s.y<0.||s.y>1.){gl_FragColor=vec4(0.,0.,0.,1.);}
-  else{vec3 col=mix(texture2D(tex,vec2((s.x+eye)*.5,s.y)).rgb,vec3(.06),fade);
+  else{vec3 col=mix(texture2D(tex,mono>.5?s:vec2((s.x+eye)*.5,s.y)).rgb,vec3(.06),fade);
     if(camOn>.5){ // petite vidéo de la caméra, en haut à droite (16:9), avec un liseré
       float w=.15,h=w*asp*9./16.,b=.004;vec2 o=vec2(.77,.9-h),r=(s-o)/vec2(w,h);
       if(s.x>o.x-b&&s.x<o.x+w+b&&s.y>o.y-b*asp&&s.y<o.y+h+b*asp){
@@ -1237,8 +1237,17 @@ const postScene = new THREE.Scene();
 const postQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post); postQuad.frustumCulled = false; postScene.add(postQuad);
 const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const _off = new THREE.Matrix4(), _eyeM = new THREE.Matrix4(), EYE_SEP = .064; // écart des caméras virtuelles (fixe)
-function renderStereo(headM, W, H2, fade) {
+function renderStereo(headM, W, H2, fade, mono = false) {
   if (eyeRT.width !== W || eyeRT.height !== H2) eyeRT.setSize(W, H2);
+  post.uniforms.mono.value = mono ? 1 : 0;
+  if (mono) { // aperçu sans casque : une seule image plein écran
+    const c = eyeCams[0]; c.fov = cam.fov; c.aspect = W / H2; c.updateProjectionMatrix();
+    headM.decompose(c.position, c.quaternion, c.scale);
+    eyeRT.viewport.set(0, 0, W, H2); eyeRT.scissor.set(0, 0, W, H2); eyeRT.scissorTest = false;
+    renderer.setRenderTarget(eyeRT); renderer.render(scene, c);
+    post.uniforms.k1.value = post.uniforms.k2.value = post.uniforms.shift.value = 0; post.uniforms.asp.value = W / H2; post.uniforms.fade.value = fade;
+    return;
+  }
   const ew = Math.floor(W / 2);
   eyeCams.forEach((cam, i) => {
     cam.fov = S.fov; cam.aspect = ew / H2; cam.updateProjectionMatrix();
@@ -2083,10 +2092,10 @@ renderer.setAnimationLoop((t, frame) => {
   const now = performance.now();
   if (mode === 'preview') { handMode = 'rest'; updateHands(now, cam.matrixWorld); updateGun(now, dt); updateUI(cam.matrixWorld, dt); updateTalk(cam.matrixWorld, dt); updateElevUI(cam.matrixWorld); }
   else { hands.L.g.visible = hands.R.g.visible = gun.visible = ipdUI.visible = false; closeMap(); uiShown = false; if (talkUI.visible) tkHide(); arms.forEach(A => A.g.visible = false); }
-  // toujours en vue stéréo : image gauche + image droite
+  // à l'écran (menu, aperçu) : une seule image ; la vue gauche + droite est réservée au casque
   if (mapDirty) renderMap();
   const sz = renderer.getDrawingBufferSize(_sz);
-  renderStereo(cam.matrixWorld, sz.x, sz.y, mode === 'preview' && (insideSolid(headMap) || towerVoid()) ? .75 : 0);
+  renderStereo(cam.matrixWorld, sz.x, sz.y, mode === 'preview' && (insideSolid(headMap) || towerVoid()) ? .75 : 0, true);
   renderer.setRenderTarget(null); renderer.render(postScene, postCam);
 });
 $('#load').remove();
