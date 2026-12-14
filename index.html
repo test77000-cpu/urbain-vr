@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 43 · bulle de l'hélicoptère fixe : boutons visables</p>
+  <p class="small" id="ver">Version 44 · on descend de l'hélicoptère à 2 m, dans la rue</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1975,9 +1975,11 @@ function heliLeave() {
   // on descend à côté de l'appareil (côté gauche, droit, puis arrière)
   const f = heli.y, fx = -Math.sin(heli.yaw), fz = -Math.cos(heli.yaw);
   let spot = null;
-  for (const [a, b] of [[-1.9, 0], [1.9, 0], [0, 2.2], [0, -2.3], [0, 0]]) {   // (côté, avant)
+  // à 2 m de la carlingue (flancs : 0,85 m du centre ; nez : 1,4 m), dans la rue ; plus loin si la place est prise
+  const cand = []; for (const k of [0, 1, 2, 3]) cand.push([-2.85 - k, 0], [2.85 + k, 0], [-2.4 - k, -2.4 - k], [2.4 + k, -2.4 - k], [0, -3.4 - k], [-2.4 - k, 1.5], [2.4 + k, 1.5]);
+  for (const [a, b] of cand) {   // (côté, avant)
     const x = heli.x - fz * a + fx * b, z = heli.z + fx * a + fz * b;
-    const ok = f === 0 ? !solids.some(s => s.y1 > .3 && x > s.x0 - .3 && x < s.x1 + .3 && z > s.z0 - .3 && z < s.z1 + .3) && Math.abs(x) < 70 && Math.abs(z) < 70
+    const ok = f === 0 ? !solids.concat(dynSolids).some(s => s.y1 > .3 && x > s.x0 - .4 && x < s.x1 + .4 && z > s.z0 - .4 && z < s.z1 + .4) && Math.abs(x) < 70 && Math.abs(z) < 70
       : x > CAP.x0 + .5 && x < CAP.x1 - .5 && z > CAP.z0 + .5 && z < CAP.z1 - .5 && !(x > SHAFT.x0 - .3 && x < SHAFT.x1 + .3 && z > SHAFT.z0 - .3 && z < SHAFT.z1 + .3);
     if (ok) { spot = { x, z }; break; }
   }
