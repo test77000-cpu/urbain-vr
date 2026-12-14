@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 42 · hélicoptère sur le toit, chute sans voile gris</p>
+  <p class="small" id="ver">Version 43 · bulle de l'hélicoptère fixe : boutons visables</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -2035,7 +2035,14 @@ function updateHeli(headMatrix, dt) {
   if (hUI.visible) {
     _th.setFromMatrixPosition(headMatrix); _tf.set(0, 0, -1).transformDirection(headMatrix);
     const fh = Math.hypot(_tf.x, _tf.z) || 1; _tp.set(_th.x + _tf.x / fh * .7, _th.y - .18, _th.z + _tf.z / fh * .7);
-    if (hFirst) { hUI.position.copy(_tp); hFirst = false; } else hUI.position.lerp(_tp, 1 - Math.exp(-dt / .4));
+    // la bulle reste en place (on peut viser ses boutons) ; elle ne revient devant vous que si vous regardez nettement ailleurs
+    const ax = hUI.position.x - _th.x, az = hUI.position.z - _th.z, an = Math.hypot(ax, az) || 1;
+    if (hFirst) { hUI.position.copy(_tp); hFirst = false; hUI.userData.move = false; }
+    else {
+      if ((ax * _tf.x + az * _tf.z) / (an * fh) < .6 || Math.abs(an - .7) > .5) hUI.userData.move = true;
+      if (hUI.userData.move) { hUI.position.lerp(_tp, 1 - Math.exp(-dt / .3)); if (hUI.position.distanceTo(_tp) < .02) hUI.userData.move = false; }
+      else hUI.position.y += (_tp.y - hUI.position.y) * (1 - Math.exp(-dt / .5));
+    }
     hUI.lookAt(_th); hUI.updateMatrixWorld(true);
     uiRay.set(_th, _tf); const hit = uiRay.intersectObjects([hPanel, ...hBtns], false)[0];
     hHover = hit && hBtns.includes(hit.object) ? hit.object : null;
