@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 45 · posé : un toucher suffit pour descendre</p>
+  <p class="small" id="ver">Version 47 · sortie de l'hélicoptère réparée</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1973,17 +1973,17 @@ function heliBoard() {
 }
 function heliLeave() {
   // on descend à côté de l'appareil (côté gauche, droit, puis arrière)
-  const f = heli.y, fx = -Math.sin(heli.yaw), fz = -Math.cos(heli.yaw);
+  const f = heli.y < 1 ? 0 : RT, fx = -Math.sin(heli.yaw), fz = -Math.cos(heli.yaw);
   let spot = null;
   // à 2 m de la carlingue (flancs : 0,85 m du centre ; nez : 1,4 m), dans la rue ; plus loin si la place est prise
   const cand = []; for (const k of [0, 1, 2, 3]) cand.push([-2.85 - k, 0], [2.85 + k, 0], [-2.4 - k, -2.4 - k], [2.4 + k, -2.4 - k], [0, -3.4 - k], [-2.4 - k, 1.5], [2.4 + k, 1.5]);
   for (const [a, b] of cand) {   // (côté, avant)
     const x = heli.x - fz * a + fx * b, z = heli.z + fx * a + fz * b;
-    const ok = f === 0 ? !solids.concat(dynSolids).some(s => s.y1 > .3 && x > s.x0 - .4 && x < s.x1 + .4 && z > s.z0 - .4 && z < s.z1 + .4) && Math.abs(x) < 70 && Math.abs(z) < 70
+    const ok = f < 1 ? !solids.concat(dynSolids).some(s => s.y1 > .3 && x > s.x0 - .4 && x < s.x1 + .4 && z > s.z0 - .4 && z < s.z1 + .4) && Math.abs(x) < 70 && Math.abs(z) < 70
       : x > CAP.x0 + .5 && x < CAP.x1 - .5 && z > CAP.z0 + .5 && z < CAP.z1 - .5 && !(x > SHAFT.x0 - .3 && x < SHAFT.x1 + .3 && z > SHAFT.z0 - .3 && z < SHAFT.z1 + .3);
     if (ok) { spot = { x, z }; break; }
   }
-  hHide(); heli.riding = false; heli.st = 'parked'; heli.cool = true; heliSound(false); blip(false);
+  hHide(); heli.riding = false; heli.st = 'parked'; heli.y = f; heli.cool = true; heliSound(false); blip(false);
   if (spot) shiftMap(spot.x - headMap.x, spot.z - headMap.z);
   setElev(f);
 }
@@ -2024,7 +2024,7 @@ function updateHeli(headMatrix, dt) {
       if (Math.hypot(tx, tz) > .5) { const ty2 = Math.atan2(-tx, -tz), d = Math.atan2(Math.sin(ty2 - heli.yaw), Math.cos(ty2 - heli.yaw)); heli.yaw += d * Math.min(1, dt * 1.5); }
       shiftMap(dx, dz); setElev(ny);
       if (land && ny - f < .02 && gy < 0 && heli.go) {   // posé
-        heli.st = 'landed'; heli.go = false; heli.vx = heli.vy = heli.vz = 0; blip(false);
+        heli.st = 'landed'; heli.go = false; heli.y = f; setElev(f); heli.vx = heli.vy = heli.vz = 0; blip(false);
         hShow('descendre', "Vous êtes posé. Touchez l'écran pour descendre (ou visez « Repartir »).", [['Descendre', heliLeave], ['Repartir', () => { hHide(); heli.st = 'takeoff'; heli.lift = heli.y + 2.5; blip(true); }]]);
       }
     }
@@ -2133,6 +2133,7 @@ function updatePreview(dt) {
   const k = ctl.keys;
   let f = (k.KeyW || k.KeyZ || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) - ctl.jy;
   let r = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.KeyQ || k.ArrowLeft ? 1 : 0) + ctl.jx;
+  if (heli.riding && heli.st === 'landed' && (f || r)) heliLeave();   // posé : marcher = sortir de l'hélicoptère
   if (heli.riding) f = r = 0;
   const len = Math.hypot(f, r); if (len > 1) { f /= len; r /= len; }
   const sp = (k.ShiftLeft || k.ShiftRight ? 3.2 : 1.5) * dt, sy = Math.sin(ctl.yaw), cy = Math.cos(ctl.yaw);
@@ -2163,7 +2164,16 @@ canvas.addEventListener('pointermove', e => {
   }
   p.x = e.clientX; p.y = e.clientY;
 });
-const endPtr = e => { const p = ptrs.get(e.pointerId); if (p && !p.joy && e.type === 'pointerup' && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 6) { audio(); if (!uiTap()) fire(); } if (p && p.joy) { ctl.jx = ctl.jy = 0; $('#joy i').style.transform = ''; $('#joy').hidden = !matchMedia('(pointer:coarse)').matches; } ptrs.delete(e.pointerId); };
+// aperçu : un clic directement sur un bouton de bulle (hélicoptère, caissière, ascenseur) l'active, même s'il n'est pas au centre de l'écran
+const _pk = new THREE.Raycaster(), _pv = new THREE.Vector2();
+function pickBtn(e) {
+  const list = [...(hUI.visible ? hBtns : []), ...(talkUI.visible ? tkBtns : []), ...(inTowerXZ(headMap.x, headMap.z) ? elBtns : [])];
+  if (!list.length) return false;
+  _pv.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); _pk.setFromCamera(_pv, cam); _pk.far = 3;
+  const hit = _pk.intersectObjects(list, false)[0]; if (!hit) return false;
+  hit.object.userData.act(); return true;
+}
+const endPtr = e => { const p = ptrs.get(e.pointerId); if (p && !p.joy && e.type === 'pointerup' && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 6) { audio(); if (!pickBtn(e) && !uiTap()) fire(); } if (p && p.joy) { ctl.jx = ctl.jy = 0; $('#joy i').style.transform = ''; $('#joy').hidden = !matchMedia('(pointer:coarse)').matches; } ptrs.delete(e.pointerId); };
 canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
 
 function showMenu() { mode = 'menu'; $('#menu').hidden = false; $('#hud').hidden = true; resetWorld(); }
