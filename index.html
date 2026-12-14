@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 41 · toit, planche, vallée et lumière précalculée</p>
+  <p class="small" id="ver">Version 42 · hélicoptère sur le toit, chute sans voile gris</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -297,7 +297,7 @@ function obj(geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) 
   add(g, mat);
 }
 const blk = (x0, x1, y0, y1, z0, z1, mat) => { for (const [a, b] of cut(x0, x1)) for (const [c, d] of cut(z0, z1)) obj(UB, mat, (a + b) / 2, (y0 + y1) / 2, (c + d) / 2, b - a, y1 - y0, d - c); };
-const solids = [];
+const solids = [], roofs = [];   // roofs : dessus des immeubles (pour l'hélicoptère)
 const solid = (x0, x1, z0, z1, y1 = 99) => solids.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), y1 });
 
 function quad(P, N, U, a, b, c, d, n, ua, ub, uc, ud) {
@@ -398,7 +398,7 @@ function tree(x, z, s = .9 + rnd() * .25) {
     part(pick(blobs), pick(leafMs), B, L(Math.cos(a) * r, 3.45 + rnd() * .5, Math.sin(a) * r, 0, rnd() * 6, 0, sc, sc, sc));
   }
   { const g = flat(x - .6, x + .6, z - .6, z + .6, .015, 1.2), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) - (x - .6) / 1.2, u.getY(i) + (z + .6) / 1.2); add(g, grateM); }
-  solid(x - .2, x + .2, z - .2, z + .2);
+  solid(x - .2, x + .2, z - .2, z + .2, 5.6);
 }
 
 // --- lampadaires de style ancien : fût tourné, crosse courbée, lanterne ---
@@ -414,7 +414,7 @@ function lantern(B, x, y, z, s = 1) {
 function lamp(x, z, ax, az) {
   const B = L(x, 0, z, 0, Math.atan2(-az, ax), 0);
   part(poleG, ironM, B); part(armG, ironM, B); lantern(B, .8, 3.95, 0);
-  solid(x - .17, x + .17, z - .17, z + .17);
+  solid(x - .17, x + .17, z - .17, z + .17, 4.4);
 }
 const wallLamp = (x, z, nx, nz) => {
   const B = L(x, 0, z, 0, Math.atan2(-nz, nx), 0);
@@ -521,7 +521,8 @@ function building(x0, x1, z0, z1, floors, st, o = {}) {
   add(sides(x0, x1, z0, z1, GH, top, 3, FH, 0.5), st.up);
   if (!o.noCap) { add(flat(x0, x1, z0, z1, top, 4), roofM); blk(x0 - .22, x1 + .22, top, top + .4, z0 - .22, z1 + .22, st.cor); }
   blk(x0 - .08, x1 + .08, GH - .14, GH + .1, z0 - .08, z1 + .08, st.cor);
-  if (!o.noSolid) solid(x0, x1, z0, z1);
+  if (!o.noSolid) solid(x0, x1, z0, z1, o.noCap ? top : top + .4);
+  roofs.push({ x0, x1, z0, z1, y1: o.noCap ? top : top + .4 });
   return top;
 }
 // Zone jouable : tour au nord-ouest (R+10), immeubles R+2 ailleurs
@@ -545,7 +546,7 @@ const PLANK = { x0: -SW - .9, x1: CAP.x1 + 2, z0: -8.73, z1: -8.27 };
   blk(TW.x1 - .06, TW.x1 + .06, TW.dh, TW.dh + .08, TW.d0 - .06, TW.d1 + .06, steel);
   blk(TW.x1, TW.x1 + 1.2, 2.78, 2.9, TW.d0 - .5, TW.d1 + .5, lam(0x3b4248));               // auvent
   panel(tmat(signTex('TOUR HORIZON', '#3b4248', '#f2f2ee', 512, 96, 'bold 54px system-ui, sans-serif')), TW.x1 + 1.21, 2.84, (TW.d0 + TW.d1) / 2, 2.2, .12, Math.PI / 2);
-  solid(x0, x1, z0, z0 + .15); solid(x0, x1, z1 - .15, z1); solid(x0, x0 + .15, z0, z1); solid(x1 - .15, x1, z0, TW.d0); solid(x1 - .15, x1, TW.d1, z1);
+  solid(x0, x1, z0, z0 + .15, RT + 1.1); solid(x0, x1, z1 - .15, z1, RT + 1.1); solid(x0, x0 + .15, z0, z1, RT + 1.1); solid(x1 - .15, x1, z0, TW.d0, RT + 1.1); solid(x1 - .15, x1, TW.d1, z1, RT + 1.1);
   // dalle du toit (trou de la gaine : -9,6 … -7,4) et gravier
   const capM = TOWER.cor, top = GH + 10 * FH, gravel = lam(0x8f8b84, { polygonOffset: true, polygonOffsetFactor: -1 });
   for (const [a, b, c, d] of [[CAP.x0, CAP.x1, CAP.z0, -9.6], [CAP.x0, CAP.x1, -7.4, CAP.z1], [CAP.x0, -9.6, -9.6, -7.4], [-7.4, CAP.x1, -9.6, -7.4]]) {
@@ -697,7 +698,7 @@ function statue(x, z, ry, kind, name) {
       head(1.67, false);
     }
   }
-  solid(x - .5, x + .5, z - .5, z + .5);
+  solid(x - .5, x + .5, z - .5, z + .5, 3.6);
 }
 const faceF = (x, z) => Math.atan2(PL.cx - x, PL.cz - z);
 for (const [x, z, k, n] of [[PL.x0 + 1, PL.z0 + 1.7, 'athena', 'ΑΘΗΝΑ'], [PL.x0 + 1, PL.z1 - 1, 'apollon', 'ΑΠΟΛΛΩΝ'], [PL.x1 - 1.7, PL.z1 - 1, 'muse', 'ΚΑΛΛΙΟΠΗ']]) statue(x, z, faceF(x, z), k, n);
@@ -795,8 +796,8 @@ panel(glassM, SH.x0 + .12, 1.55, -10.9, 2.2, 2.1, Math.PI / 2); panel(glassM, SH
 wallS(4.5, 5.6, 0, 2.6); wallS(5.6, 11.4, 0, .5); wallS(11.4, 12.5, 0, 2.6); wallS(4.5, 12.5, 2.6, GH);
 panel(glassM, 8.5, 1.55, SH.z1 - .12, 5.8, 2.1, 0);
 // murs nord et est
-blk(SH.x0, SH.x1, 0, GH, SH.z0, SH.z0 + SH.t, wallIn); solid(SH.x0, SH.x1, SH.z0, SH.z0 + SH.t);
-blk(SH.x1 - SH.t, SH.x1, 0, GH, SH.z0, SH.z1, wallIn); solid(SH.x1 - SH.t, SH.x1, SH.z0, SH.z1);
+blk(SH.x0, SH.x1, 0, GH, SH.z0, SH.z0 + SH.t, wallIn); solid(SH.x0, SH.x1, SH.z0, SH.z0 + SH.t, 10);
+blk(SH.x1 - SH.t, SH.x1, 0, GH, SH.z0, SH.z1, wallIn); solid(SH.x1 - SH.t, SH.x1, SH.z0, SH.z1, 10);
 // soubassement et encadrement de porte
 const brass = lam(0xc9a04a);
 blk(SH.x0 - .06, SH.x0 + SH.t + .02, 2.55, 2.62, -9.35, -7.65, brass);
@@ -858,7 +859,7 @@ blk(11.53, 11.56, .12, 1.95, -11.85, -9.35, fridgeGlow);
 for (const y of [.15, .6, 1.05, 1.5]) for (let z = -11.8; z < -9.42; z += .11) prods.push([11.45, y + .14, z + .05, .07, .26, .07, pick(['#2f8f4e', '#d8452c', '#f2b33d', '#f6f1e6', '#3a7bd5', '#6b2d1d'])]);
 panel(glassM, 11.4, 1.05, -10.6, 2.6, 1.95, -Math.PI / 2);
 for (const z of [-11.9, -10.6, -9.3]) blk(11.37, 11.43, 0, 2.05, z - .03, z + .03, lam(0x9aa1a7));
-solid(11.37, IX1, -11.9, -9.3);
+solid(11.37, IX1, -11.9, -9.3, 2.1);
 // comptoir + caisse
 blk(10.3, 11.0, 0, .98, -8.6, -5.4, wood); blk(10.25, 11.05, .98, 1.03, -8.65, -5.35, lam(0x3b2a20));
 blk(10.45, 10.85, 1.03, 1.25, -6.3, -5.9, dark); blk(10.5, 10.8, 1.25, 1.45, -6.25, -5.95, lam(0x445566, { emissive: 0x335577, emissiveIntensity: .5 }));
@@ -1663,7 +1664,7 @@ function teleport(x, z) {
     world.position.x = h.x - (c * x + s * z); world.position.z = h.z - (-s * x + c * z); world.position.y += elev; world.updateMatrixWorld(true);
     fade = 1;
   } else { ctl.pos.x = x; ctl.pos.z = z; if (D) { ctl.yaw = angD - Math.PI; ctl.pitch = 0; } }
-  elev = 0; fall = null; closeMap(); ipdUI.visible = false; uiShown = false;
+  elev = 0; fall = null; heliReset(); closeMap(); ipdUI.visible = false; uiShown = false;
 }
 
 // --- carte : vue de dessus du quartier (rendue à l'ouverture), on vise un endroit et on touche l'écran
@@ -1855,7 +1856,7 @@ const inTowerXZ = (x, z, m = 0) => x > TW.x0 + m && x < TW.x1 - m && z > TW.z0 +
 const onRoofLvl = () => Math.abs(elev - RT) < .3;
 const onPlank = (x, z, m = 0) => x > PLANK.x0 && x < PLANK.x1 && z > PLANK.z0 - m && z < PLANK.z1 + m;
 const onRoofTop = (x, z) => x > CAP.x0 && x < CAP.x1 && z > CAP.z0 && z < CAP.z1;
-const towerVoid = () => (elev > 1 && !onRoofLvl() && !inTowerXZ(headMap.x, headMap.z, -.3)) || (inCabXZ(headMap.x, headMap.z) && Math.abs(el.y - elev) > .6);
+const towerVoid = () => (elev > 1 && !onRoofLvl() && !fall && !heli.riding && !inTowerXZ(headMap.x, headMap.z, -.3)) || (inCabXZ(headMap.x, headMap.z) && Math.abs(el.y - elev) > .6);
 // la chute : sur le toit, hors de la terrasse et de la planche (ou au bout de la planche) → on tombe jusqu'au sol
 let fall = null, valleeT = 0;
 function thud() {
@@ -1869,16 +1870,177 @@ function whoosh() {
   const src = actx.createBufferSource(), bp = actx.createBiquadFilter(), g = actx.createGain(); src.buffer = buf; bp.type = 'bandpass'; bp.frequency.setValueAtTime(300, t); bp.frequency.linearRampToValueAtTime(1400, t + 2.5); g.gain.value = .5; src.connect(bp).connect(g).connect(actx.destination); src.start(t);
 }
 function updateFall(dt) {
-  if (!fall && onRoofLvl() && !onRoofTop(headMap.x, headMap.z) && !onPlank(headMap.x, headMap.z, .12)) { fall = { v: 0 }; whoosh(); }
+  if (!fall && !heli.riding && onRoofLvl() && !onRoofTop(headMap.x, headMap.z) && !onPlank(headMap.x, headMap.z, .12)) { fall = { v: 0 }; whoosh(); }
   if (!fall) return;
   fall.v += 9.8 * dt; const y = Math.max(0, elev - fall.v * dt);
   setElev(y);
-  if (y === 0) { fall = null; thud(); fade = 1; }
+  if (y === 0) { fall = null; thud(); fade = .45; }
 }
 // 3e étage : la porte s'ouvre sur la vallée (jeu Vallée VR)
 function goVallee() {
   valleeT = performance.now() + 1300;
   setTimeout(() => { try { const s = renderer.xr.getSession(); if (s) s.end(); } catch (e) {} location.href = 'https://test77000-cpu.github.io/vallee-vr/?depuis=quartier'; }, 1300);
+}
+// --- l'hélicoptère du toit : on s'en approche, on le pilote du regard (il va là où l'on regarde), on se pose, on descend
+const HELI_HOME = { x: -8.3, z: -10.9, yaw: -Math.PI / 2 };
+const heli = { x: HELI_HOME.x, y: RT, z: HELI_HOME.z, yaw: HELI_HOME.yaw, st: 'parked', riding: false, go: false, vx: 0, vy: 0, vz: 0, rot: 0, lift: 0, cool: false, hintT: 0 };
+const heliG = new THREE.Group(); world.add(heliG);
+{
+  const red = lam(0xc8352e), white = lam(0xf2f2ee), dark = lam(0x2a2f35), metal = lam(0x8d949b);
+  const glass = new THREE.MeshBasicMaterial({ color: 0x86c3ea, transparent: true, opacity: .24, side: THREE.DoubleSide, depthWrite: false });
+  const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); heliG.add(o); return o; };
+  const cyl = (r0, r1, l, m, x, y, z, rx = 0, rz = 0) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, l, 12), m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); heliG.add(o); return o; };
+  box(1.5, .1, 2.0, dark, 0, .05, -.15);                           // plancher de la cabine
+  box(1.62, .42, 2.3, red, 0, .3, -.15).material = red;             // coque basse
+  box(1.64, .08, 2.32, white, 0, .5, -.15);                         // bande blanche
+  const bub = new THREE.Mesh(new THREE.SphereGeometry(1.2, 28, 18), glass); bub.scale.set(.68, .85, 1.05); bub.position.set(0, 1.35, -.2); bub.renderOrder = 5; heliG.add(bub);
+  box(1.3, .3, .3, dark, 0, .95, -1.1);                             // tableau de bord
+  const scr = new THREE.MeshBasicMaterial({ color: 0x46d17a }); for (const sx of [-.3, .3]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(.22, .14), scr); s.position.set(sx, 1.0, -.94); s.rotation.x = -.5; heliG.add(s); }
+  box(1.66, 1.5, .9, red, 0, .95, .95); box(1.3, .45, .7, red, 0, 1.9, .95);                           // cloison arrière / moteur
+  box(1.0, .45, 1.3, dark, 0, 2.2, .75);                            // capot moteur
+  cyl(.16, .08, 3.4, red, 0, 1.45, 3.0, Math.PI / 2);               // poutre de queue
+  box(.06, .9, .55, red, 0, 1.75, 4.55);                            // dérive
+  box(.9, .05, .3, red, 0, 1.45, 4.35);                             // empennage
+  heli.tailRot = new THREE.Mesh(new THREE.BoxGeometry(.02, .9, .08), dark); heli.tailRot.position.set(.1, 1.75, 4.6); heliG.add(heli.tailRot);
+  for (const sx of [-.82, .82]) {                                    // patins
+    cyl(.045, .045, 2.8, metal, sx, .04, -.2, Math.PI / 2);
+    for (const sz of [-.9, .6]) cyl(.035, .035, .55, metal, sx * .9, .3, sz, 0, sx > 0 ? .25 : -.25);
+  }
+  cyl(.07, .07, .9, metal, 0, 2.6, .3);                             // mât du rotor
+  heli.rotor = new THREE.Group(); heli.rotor.position.set(0, 3.05, .3); heliG.add(heli.rotor);
+  for (const a of [0, Math.PI / 2]) { const b = new THREE.Mesh(new THREE.BoxGeometry(4.8, .03, .2), dark); b.rotation.y = a; heli.rotor.add(b); }
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(.14, .14, .12, 12), metal); heli.rotor.add(hub);
+}
+function placeHeli() { heliG.position.set(heli.x, heli.y, heli.z); heliG.rotation.y = heli.yaw; heliG.updateMatrixWorld(true); }
+placeHeli();
+// déplace le joueur dans le plan du quartier (dans le casque : on déplace la ville en sens inverse)
+const _hsm = new V3(), _hsq = new THREE.Quaternion();
+function shiftMap(dx, dz) {
+  if (mode === 'xr') { _hsm.set(dx, 0, dz).applyQuaternion(world.quaternion); world.position.x -= _hsm.x; world.position.z -= _hsm.z; world.updateMatrixWorld(true); }
+  else { ctl.pos.x += dx; ctl.pos.z += dz; }
+  headMap.x += dx; headMap.z += dz;
+}
+// hauteur du « sol » sous l'hélicoptère (toits compris) ; on ne se pose que sur la rue ou sur le toit de la tour
+function heliFloor(x, z) {
+  const r = 1.0; let f = 0;
+  if (x > CAP.x0 - r && x < CAP.x1 + r && z > CAP.z0 - r && z < CAP.z1 + r) f = RT;
+  if (x > SHAFT.x0 - r && x < SHAFT.x1 + r && z > SHAFT.z0 - r && z < SHAFT.z1 + r) f = RT + 3;
+  for (const s of roofs) if (x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) f = Math.max(f, s.y1);
+  for (const s of solids) if (s.y1 > .3 && s.y1 < 99 && x > s.x0 - .5 && x < s.x1 + .5 && z > s.z0 - .5 && z < s.z1 + .5) f = Math.max(f, s.y1);   // arbres, réverbères… : marge réduite
+  return f;
+}
+const heliLandable = (x, z, f) => f === 0 || (f === RT && x > CAP.x0 + .3 && x < CAP.x1 - .3 && z > CAP.z0 + .3 && z < CAP.z1 - .3);
+// bruit du rotor
+let heliSnd = null;
+function heliSound(on) {
+  if (!actx) return;
+  if (on && !heliSnd) {
+    const n = actx.sampleRate * 2, buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const src = actx.createBufferSource(), lp = actx.createBiquadFilter(), am = actx.createGain(), g = actx.createGain(), lfo = actx.createOscillator(), lg = actx.createGain();
+    src.buffer = buf; src.loop = true; lp.type = 'lowpass'; lp.frequency.value = 380; am.gain.value = .5; lfo.type = 'square'; lfo.frequency.value = 4; lg.gain.value = .5;
+    lfo.connect(lg).connect(am.gain); g.gain.value = 0; src.connect(lp).connect(am).connect(g).connect(actx.destination); src.start(); lfo.start();
+    heliSnd = { src, lfo, g };
+  }
+  if (!on && heliSnd) { const s = heliSnd; heliSnd = null; s.g.gain.setTargetAtTime(0, actx.currentTime, .4); setTimeout(() => { try { s.src.stop(); s.lfo.stop(); } catch (e) {} }, 2000); }
+}
+// bulle de dialogue (au regard), comme pour la caissière
+const hUI = new THREE.Group(); hUI.visible = false; scene.add(hUI);
+const hCanvas = document.createElement('canvas'); hCanvas.width = 640; hCanvas.height = 200;
+const hTex = new THREE.CanvasTexture(hCanvas); hTex.colorSpace = THREE.SRGBColorSpace;
+const hPanel = new THREE.Mesh(new THREE.PlaneGeometry(.4, .125), uiMat({ map: hTex })); hPanel.renderOrder = 10; hUI.add(hPanel);
+const hCache = new Map(); let hBtns = [], hHover = null, hKey = '', hFirst = true;
+function hShow(key, text, list) {
+  if (hKey === key && hUI.visible) return;
+  hKey = key; hUI.visible = true; hFirst = true;
+  const g = hCanvas.getContext('2d'), W = 640, Hh = 200;
+  g.clearRect(0, 0, W, Hh); g.fillStyle = 'rgba(14,20,28,.9)'; g.beginPath(); g.roundRect(4, 4, W - 8, Hh - 8, 34); g.fill();
+  g.fillStyle = '#f2b33d'; g.font = 'bold 30px system-ui,sans-serif'; g.textAlign = 'left'; g.fillText('Hélicoptère', 34, 52);
+  g.fillStyle = '#fff'; g.font = '34px system-ui,sans-serif';
+  let line = '', y = 100; for (const w of text.split(' ')) { if (g.measureText(line + w).width > W - 68) { g.fillText(line, 34, y); line = ''; y += 44; } line += w + ' '; } g.fillText(line, 34, y);
+  hTex.needsUpdate = true;
+  for (const b of hBtns) hUI.remove(b);
+  const w = .19, h = .055;
+  hBtns = list.map(([label, act], i) => {
+    if (!hCache.has(label)) hCache.set(label, makeBtn(label, w, h, false, label.length > 10 ? 96 : 110));
+    const b = hCache.get(label); b.position.set(list.length === 1 ? 0 : (i - .5) * (w + .015), -.1, 0); b.userData.act = act; hUI.add(b); return b;
+  });
+}
+function hHide() { hUI.visible = false; hKey = ''; hHover = null; }
+function heliBoard() {
+  hHide(); heli.riding = true; heli.st = 'takeoff'; heli.lift = heli.y + 2.5; heli.go = false; heli.vx = heli.vy = heli.vz = 0; walkOn = false;
+  shiftMap(heli.x - headMap.x, heli.z - headMap.z); setElev(heli.y); heliSound(true); blip(true);
+}
+function heliLeave() {
+  // on descend à côté de l'appareil (côté gauche, droit, puis arrière)
+  const f = heli.y, fx = -Math.sin(heli.yaw), fz = -Math.cos(heli.yaw);
+  let spot = null;
+  for (const [a, b] of [[-1.9, 0], [1.9, 0], [0, 2.2], [0, -2.3], [0, 0]]) {   // (côté, avant)
+    const x = heli.x - fz * a + fx * b, z = heli.z + fx * a + fz * b;
+    const ok = f === 0 ? !solids.some(s => s.y1 > .3 && x > s.x0 - .3 && x < s.x1 + .3 && z > s.z0 - .3 && z < s.z1 + .3) && Math.abs(x) < 70 && Math.abs(z) < 70
+      : x > CAP.x0 + .5 && x < CAP.x1 - .5 && z > CAP.z0 + .5 && z < CAP.z1 - .5 && !(x > SHAFT.x0 - .3 && x < SHAFT.x1 + .3 && z > SHAFT.z0 - .3 && z < SHAFT.z1 + .3);
+    if (ok) { spot = { x, z }; break; }
+  }
+  hHide(); heli.riding = false; heli.st = 'parked'; heli.cool = true; heliSound(false); blip(false);
+  if (spot) shiftMap(spot.x - headMap.x, spot.z - headMap.z);
+  setElev(f);
+}
+function heliReset() {
+  if (heli.riding) heliSound(false);
+  Object.assign(heli, { x: HELI_HOME.x, y: RT, z: HELI_HOME.z, yaw: HELI_HOME.yaw, st: 'parked', riding: false, go: false, vx: 0, vy: 0, vz: 0, cool: false });
+  hHide(); placeHeli();
+}
+const _hsg = new V3();
+const HELI_V = 7;   // vitesse de croisière (m/s)
+function updateHeli(headMatrix, dt) {
+  _hsg.set(0, 0, -1).transformDirection(headMatrix).applyQuaternion(_hsq.copy(world.quaternion).invert());   // regard dans le plan du quartier
+  const hd = Math.hypot(heli.x - headMap.x, heli.z - headMap.z);
+  if (!heli.riding) {
+    heli.rot = Math.max(0, heli.rot - dt * .25);
+    if (heli.cool && hd > 3.2) heli.cool = false;
+    if (!heli.cool && hd < 2.6 && Math.abs(heli.y - elev) < .6 && !fall) hShow('monter', "Voulez-vous piloter l'hélicoptère ?", [['Piloter', heliBoard], ['Non merci', () => { hHide(); heli.cool = true; }]]);
+    else if (hKey === 'monter' && (hd > 3.2 || heli.cool)) hHide();
+  } else {
+    heli.rot = Math.min(1, heli.rot + dt * .5);
+    if (heli.st === 'takeoff') {
+      const y = Math.min(heli.lift, heli.y + dt * 1.5 * heli.rot); heli.y = y; setElev(y);
+      if (y >= heli.lift) { heli.st = 'flying'; heli.go = true; heli.hintT = performance.now() + 5000; hShow('aide', "Regardez où aller. Touchez l'écran pour vous arrêter ou repartir.", []); }
+    } else if (heli.st === 'flying') {
+      if (hKey === 'aide' && performance.now() > heli.hintT) hHide();
+      // il va là où l'on regarde : à l'horizontale si l'on regarde droit devant, il monte ou descend si l'on regarde en haut ou en bas
+      const gh = Math.hypot(_hsg.x, _hsg.z) || 1, gy = Math.abs(_hsg.y) < .17 ? 0 : _hsg.y;
+      let tx = 0, ty = 0, tz = 0;
+      if (heli.go) { const hz = Math.max(0, (Math.sqrt(1 - gy * gy) - .35) / .65) * HELI_V; tx = _hsg.x / gh * hz; tz = _hsg.z / gh * hz; ty = gy * HELI_V * .8; }   // regard très plongeant : on descend sur place
+      const f0 = heliFloor(heli.x, heli.z), low = heli.y - f0 < 4 ? .45 : 1;      // plus doux près du sol
+      const k = 1 - Math.exp(-dt / .7); heli.vx += (tx * low - heli.vx) * k; heli.vz += (tz * low - heli.vz) * k; heli.vy += (ty * low - heli.vy) * k;
+      let nx = heli.x + heli.vx * dt, nz = heli.z + heli.vz * dt;
+      if (Math.abs(nx) > 90 || Math.abs(nz) > 90 || heliFloor(nx, nz) > heli.y + .1) { nx = heli.x; nz = heli.z; heli.vx = heli.vz = 0; }
+      const f = heliFloor(nx, nz), land = heliLandable(nx, nz, f);
+      let ny = Math.min(120, heli.y + heli.vy * dt);
+      if (ny < f + (land ? 0 : 1)) { ny = f + (land ? 0 : 1); heli.vy = Math.max(0, heli.vy); }
+      const dx = nx - heli.x, dz = nz - heli.z; heli.x = nx; heli.z = nz; heli.y = ny;
+      if (Math.hypot(tx, tz) > .5) { const ty2 = Math.atan2(-tx, -tz), d = Math.atan2(Math.sin(ty2 - heli.yaw), Math.cos(ty2 - heli.yaw)); heli.yaw += d * Math.min(1, dt * 1.5); }
+      shiftMap(dx, dz); setElev(ny);
+      if (land && ny - f < .02 && gy < 0 && heli.go) {   // posé
+        heli.st = 'landed'; heli.go = false; heli.vx = heli.vy = heli.vz = 0; blip(false);
+        hShow('descendre', "Vous êtes posé. Voulez-vous descendre de l'hélicoptère ?", [['Descendre', heliLeave], ['Repartir', () => { hHide(); heli.st = 'takeoff'; heli.lift = heli.y + 2.5; blip(true); }]]);
+      }
+    }
+    if (heliSnd) heliSnd.g.gain.setTargetAtTime(.12 + .1 * Math.min(1, Math.hypot(heli.vx, heli.vy, heli.vz) / HELI_V), actx.currentTime, .3);
+  }
+  heliSnd && heliSnd.lfo.frequency.setTargetAtTime(2 + heli.rot * 4, actx.currentTime, .3);
+  heli.rotor.rotation.y += heli.rot * 28 * dt; heli.tailRot.rotation.x += heli.rot * 40 * dt;
+  placeHeli();
+  // bulle : devant vous, un peu sous le regard
+  if (hUI.visible) {
+    _th.setFromMatrixPosition(headMatrix); _tf.set(0, 0, -1).transformDirection(headMatrix);
+    const fh = Math.hypot(_tf.x, _tf.z) || 1; _tp.set(_th.x + _tf.x / fh * .7, _th.y - .18, _th.z + _tf.z / fh * .7);
+    if (hFirst) { hUI.position.copy(_tp); hFirst = false; } else hUI.position.lerp(_tp, 1 - Math.exp(-dt / .4));
+    hUI.lookAt(_th); hUI.updateMatrixWorld(true);
+    uiRay.set(_th, _tf); const hit = uiRay.intersectObjects([hPanel, ...hBtns], false)[0];
+    hHover = hit && hBtns.includes(hit.object) ? hit.object : null;
+    for (const b of hBtns) { b.material.color.setHex(b === hHover ? BTN_ON : BTN_OFF); b.scale.setScalar(b === hHover ? 1.08 : 1); }
+  }
 }
 function updateElevator(dt) {
   const riding = inCabXZ(headMap.x, headMap.z) && Math.abs(elev - el.y) < .6;
@@ -1929,6 +2091,8 @@ function updateElevUI(headMatrix) {
 // un appui : agit sur le bouton ou l'endroit de la carte visé (renvoie true), sinon laisse tirer
 function uiTap() {
   if (mapUI.visible) { if (uiHover) uiHover.userData.act(); else if (mapAim) teleport(mapAim.x, mapAim.z); return true; }
+  if (hUI.visible && hHover) { hHover.userData.act(); return true; }
+  if (heli.riding) { if (heli.st === 'flying') { heli.go = !heli.go; blip(heli.go); } return true; }   // en vol : un toucher = s'arrêter / repartir
   if (elHover) { elHover.userData.act(); return true; }
   if (talkUI.visible) { if (tkHover) tkHover.userData.act(); return true; }   // pas de tir pendant la conversation
   if (!ipdUI.visible) return false;
@@ -1949,6 +2113,7 @@ function collide(x, z) {
   if (Math.abs(x) > 70 || Math.abs(z) > 70) return true;
   if (elev > 1 && !onRoofLvl() && !fall && !inTowerXZ(x, z, .2)) return true;          // en étage : on reste dans la tour
   if (onRoofLvl() && !(onRoofTop(x, z) && x > CAP.x0 + .4 && x < CAP.x1 - .4 && z > CAP.z0 + .4 && z < CAP.z1 - .4) && !onPlank(x, z, -.05) && x < PLANK.x1) return true; // garde-corps
+  if (!heli.riding && Math.abs(heli.y - elev) < .6 && Math.hypot(x - heli.x, z - heli.z) < 1.3) return true;   // l'hélicoptère posé
   const cIn = inCabXZ(x, z), cWas = inCabXZ(headMap.x, headMap.z), ok = el.door > .7 && Math.abs(el.y - elev) < .3;
   if (cIn !== cWas && !ok) return true;                                                  // portes fermées / pas de cabine à cet étage
   for (const s of solids.concat(dynSolids)) if (s.y1 > .3 && x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) return true;
@@ -1958,6 +2123,7 @@ function updatePreview(dt) {
   const k = ctl.keys;
   let f = (k.KeyW || k.KeyZ || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) - ctl.jy;
   let r = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.KeyQ || k.ArrowLeft ? 1 : 0) + ctl.jx;
+  if (heli.riding) f = r = 0;
   const len = Math.hypot(f, r); if (len > 1) { f /= len; r /= len; }
   const sp = (k.ShiftLeft || k.ShiftRight ? 3.2 : 1.5) * dt, sy = Math.sin(ctl.yaw), cy = Math.cos(ctl.yaw);
   const dx = (-sy * f + cy * r) * sp, dz = (-cy * f - sy * r) * sp;
@@ -2014,7 +2180,7 @@ function calibrate(m) {
   const c = Math.cos(th), s = Math.sin(th);
   world.rotation.set(0, th, 0);
   world.position.set(hx + (-START.x * c - START.z * s), hy - S.eye, hz + (START.x * s - START.z * c));
-  world.updateMatrixWorld(true); elev = 0;
+  world.updateMatrixWorld(true); elev = 0; fall = null; heliReset();
 }
 async function startXR() {
   $('#xrmsg').textContent = '';
@@ -2106,7 +2272,7 @@ function xrFrame(frame, dt) {
     // tête en mouvement : la caméra voit mal le bras (image floue, profondeur en recalcul), on garde l'arme affichée
     if (gun.visible && headSpeed > .4) hands.R.camSeen = now;
   }
-  updateUI(headM, dt); updateTalk(headM, dt); updateElevUI(headM);
+  updateUI(headM, dt); updateTalk(headM, dt); updateElevUI(headM); updateHeli(headM, dt);
   if (handMode === 'off') { hands.L.g.visible = hands.R.g.visible = gun.visible = false; arms.forEach(A => A.g.visible = false); } else { updateHands(now, headM); updateGun(now, dt); }
   const target = valleeT ? 1 : lost ? .85 : insideSolid(headMap) || towerVoid() ? .75 : 0;
   fade += (target - fade) * Math.min(1, dt * 4);
@@ -2134,7 +2300,7 @@ renderer.setAnimationLoop((t, frame) => {
   headMap.copy(cam.position);
   updateWorld(dt);
   const now = performance.now();
-  if (mode === 'preview') { handMode = 'rest'; updateHands(now, cam.matrixWorld); updateGun(now, dt); updateUI(cam.matrixWorld, dt); updateTalk(cam.matrixWorld, dt); updateElevUI(cam.matrixWorld); }
+  if (mode === 'preview') { handMode = 'rest'; updateHands(now, cam.matrixWorld); updateGun(now, dt); updateUI(cam.matrixWorld, dt); updateTalk(cam.matrixWorld, dt); updateElevUI(cam.matrixWorld); updateHeli(cam.matrixWorld, dt); ctl.pos.y = S.eye + elev; }
   else { hands.L.g.visible = hands.R.g.visible = gun.visible = ipdUI.visible = false; closeMap(); uiShown = false; if (talkUI.visible) tkHide(); arms.forEach(A => A.g.visible = false); }
   // à l'écran (menu, aperçu) : une seule image ; la vue gauche + droite est réservée au casque
   if (mapDirty) renderMap();
@@ -2166,7 +2332,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { fall: () => fall, el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
