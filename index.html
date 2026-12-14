@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 39 · aperçu à l'écran en une seule image</p>
+  <p class="small" id="ver">Version 40 · toit, planche et porte vers la vallée</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -519,17 +519,19 @@ function building(x0, x1, z0, z1, floors, st, o = {}) {
   const top = GH + floors * FH, uo = o.uo ?? rnd() * 4;
   if (!o.noGround) add(sides(x0, x1, z0, z1, 0, GH, 16, GH, uo), st.gr);
   add(sides(x0, x1, z0, z1, GH, top, 3, FH, 0.5), st.up);
-  add(flat(x0, x1, z0, z1, top, 4), roofM);
-  blk(x0 - .22, x1 + .22, top, top + .4, z0 - .22, z1 + .22, st.cor);
+  if (!o.noCap) { add(flat(x0, x1, z0, z1, top, 4), roofM); blk(x0 - .22, x1 + .22, top, top + .4, z0 - .22, z1 + .22, st.cor); }
   blk(x0 - .08, x1 + .08, GH - .14, GH + .1, z0 - .08, z1 + .08, st.cor);
   if (!o.noSolid) solid(x0, x1, z0, z1);
   return top;
 }
 // Zone jouable : tour au nord-ouest (R+10), immeubles R+2 ailleurs
-building(-H, -SW, -H, -SW, 10, TOWER, { noGround: true, noSolid: true });
+building(-H, -SW, -H, -SW, 10, TOWER, { noGround: true, noSolid: true, noCap: true });
 // La tour se visite : porte d'entrée sur la rue (façade est), hall, ascenseur, 10 étages vitrés
 const TW = { x0: -H, x1: -SW, z0: -H, z1: -SW, d0: -9.1, d1: -7.9, dh: 2.5 };
-const lvl = n => n === 0 ? 0 : GH + (n - 1) * FH + .1;   // hauteur du plancher de l'étage n
+const lvl = n => n === 0 ? 0 : n === 11 ? GH + 10 * FH + .4 : GH + (n - 1) * FH + .1;   // hauteur du plancher de l'étage n (11 = le toit)
+// toit-terrasse : dalle percée pour l'ascenseur, gravier, garde-corps (ouvert à l'est pour la planche) et planche de 2 m au-dessus du vide
+const RT = lvl(11), CAP = { x0: -H - .22, x1: -SW + .22, z0: -H - .22, z1: -SW + .22 };
+const PLANK = { x0: -SW - .9, x1: CAP.x1 + 2, z0: -8.73, z1: -8.27 };
 { // façades du hall (texture du rez-de-chaussée), découpées pour la porte
   const P = [], N = [], U = [], uo = 1.3, x0 = TW.x0, x1 = TW.x1, z0 = TW.z0, z1 = TW.z1;
   const q = (ax, az, bx, bz, y0, y1, nx, nz, ua, ub) => quad(P, N, U, [ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], [nx, 0, nz], [ua, y0 / GH], [ub, y0 / GH], [ub, y1 / GH], [ua, y1 / GH]);
@@ -544,8 +546,20 @@ const lvl = n => n === 0 ? 0 : GH + (n - 1) * FH + .1;   // hauteur du plancher 
   blk(TW.x1, TW.x1 + 1.2, 2.78, 2.9, TW.d0 - .5, TW.d1 + .5, lam(0x3b4248));               // auvent
   panel(tmat(signTex('TOUR HORIZON', '#3b4248', '#f2f2ee', 512, 96, 'bold 54px system-ui, sans-serif')), TW.x1 + 1.21, 2.84, (TW.d0 + TW.d1) / 2, 2.2, .12, Math.PI / 2);
   solid(x0, x1, z0, z0 + .15); solid(x0, x1, z1 - .15, z1); solid(x0, x0 + .15, z0, z1); solid(x1 - .15, x1, z0, TW.d0); solid(x1 - .15, x1, TW.d1, z1);
+  // dalle du toit (trou de la gaine : -9,6 … -7,4) et gravier
+  const capM = TOWER.cor, top = GH + 10 * FH, gravel = lam(0x8f8b84, { polygonOffset: true, polygonOffsetFactor: -1 });
+  for (const [a, b, c, d] of [[CAP.x0, CAP.x1, CAP.z0, -9.6], [CAP.x0, CAP.x1, -7.4, CAP.z1], [CAP.x0, -9.6, -9.6, -7.4], [-7.4, CAP.x1, -9.6, -7.4]]) {
+    blk(a, b, top, RT, c, d, capM); add(flat(Math.max(a, CAP.x0 + .15), Math.min(b, CAP.x1 - .15), Math.max(c, CAP.z0 + .15), Math.min(d, CAP.z1 - .15), RT + .004, 2), gravel);
+  }
+  // garde-corps (1,05 m), ouvert à l'est au droit de la planche
+  const par = lam(0xb9bfc4);
+  blk(CAP.x0, CAP.x1, RT, RT + 1.05, CAP.z0, CAP.z0 + .15, par); blk(CAP.x0, CAP.x1, RT, RT + 1.05, CAP.z1 - .15, CAP.z1, par); blk(CAP.x0, CAP.x0 + .15, RT, RT + 1.05, CAP.z0, CAP.z1, par);
+  blk(CAP.x1 - .15, CAP.x1, RT, RT + 1.05, CAP.z0, PLANK.z0 - .12, par); blk(CAP.x1 - .15, CAP.x1, RT, RT + 1.05, PLANK.z1 + .12, CAP.z1, par);
+  // la planche (bois) et ses deux tasseaux
+  const plankM = lam(0xa4784a);
+  blk(PLANK.x0, PLANK.x1, RT + .004, RT + .07, PLANK.z0, PLANK.z1, plankM);
+  for (const x of [PLANK.x0 + .3, CAP.x1 - .4]) blk(x - .05, x + .05, RT, RT + .02, PLANK.z0 - .05, PLANK.z1 + .05, lam(0x5a4632));
 }
-blk(-H + .5, -SW - .5, GH + 30.4, GH + 32.4, -H + .5, -SW - .5, lam(0x8c9298)); // édicule technique
 building(SW, H, -H, -SW, 2, STYLES[0], { noGround: true, noSolid: true });          // immeuble de l'épicerie
 // Ruelles (2,2 m) : à l'ouest (sud-ouest) et au sud (sud-est), du carrefour jusqu'au bord de la scène
 const AL = [7.4, 9.6];
@@ -737,15 +751,17 @@ tParts = new Map();
     for (const [x, z] of [[-11, -11], [-6, -11], [-11, -6], [-6, -6]]) blk(x - .5, x + .5, yc - .03, yc, z - .25, z + .25, lightP);
   }
   // gaine d'ascenseur (ouverte à chaque étage côté est)
-  blk(SHAFT.x0, SHAFT.c0, 0, ROOF, SHAFT.z0, SHAFT.z1, shaftM); blk(SHAFT.c0, SHAFT.c1, 0, ROOF, SHAFT.z0, SHAFT.c0, shaftM); blk(SHAFT.c0, SHAFT.c1, 0, ROOF, SHAFT.c1, SHAFT.z1, shaftM);
-  blk(SHAFT.c1, SHAFT.x1, 0, ROOF, SHAFT.z0, SHAFT.door0, shaftM); blk(SHAFT.c1, SHAFT.x1, 0, ROOF, SHAFT.door1, SHAFT.z1, shaftM);
+  const KT = RT + 2.75;   // haut de l'édicule d'ascenseur sur le toit
+  blk(SHAFT.x0, SHAFT.c0, 0, KT, SHAFT.z0, SHAFT.z1, shaftM); blk(SHAFT.c0, SHAFT.c1, 0, KT, SHAFT.z0, SHAFT.c0, shaftM); blk(SHAFT.c0, SHAFT.c1, 0, KT, SHAFT.c1, SHAFT.z1, shaftM);
+  blk(SHAFT.c1, SHAFT.x1, 0, KT, SHAFT.z0, SHAFT.door0, shaftM); blk(SHAFT.c1, SHAFT.x1, 0, KT, SHAFT.door1, SHAFT.z1, shaftM);
+  blk(SHAFT.x0 - .12, SHAFT.x1 + .12, KT, KT + .15, SHAFT.z0 - .12, SHAFT.z1 + .12, lam(0x6d7378));
   const steel = lam(0x9aa2a8);
-  for (let n = 0; n <= 10; n++) {
-    const y = lvl(n), top = n === 10 ? ROOF : lvl(n + 1);
+  for (let n = 0; n <= 11; n++) {
+    const y = lvl(n), top = n === 11 ? KT : lvl(n + 1);
     blk(SHAFT.c1, SHAFT.x1, y + 2.25, top, SHAFT.door0, SHAFT.door1, shaftM);
     blk(SHAFT.x1, SHAFT.x1 + .04, y, y + 2.33, SHAFT.door0 - .08, SHAFT.door0, steel); blk(SHAFT.x1, SHAFT.x1 + .04, y, y + 2.33, SHAFT.door1, SHAFT.door1 + .08, steel);
     blk(SHAFT.x1, SHAFT.x1 + .04, y + 2.25, y + 2.33, SHAFT.door0, SHAFT.door1, steel);
-    panel(tmat(signTex(n === 0 ? 'Rez-de-chaussée' : n === 1 ? '1er étage' : n + 'e étage', '#2b3238', '#f2b33d', 512, 96, 'bold 52px system-ui, sans-serif')), SHAFT.x1 + .045, y + 2.6, -8.5, .9, .17, Math.PI / 2);
+    panel(tmat(signTex(n === 0 ? 'Rez-de-chaussée' : n === 11 ? 'Toit' : n === 1 ? '1er étage' : n + 'e étage', '#2b3238', '#f2b33d', 512, 96, 'bold 52px system-ui, sans-serif')), SHAFT.x1 + .045, y + 2.6, -8.5, .9, .17, Math.PI / 2);
   }
   // à chaque étage : deux bancs face aux fenêtres (ouest et nord), plantes dans les angles
   for (let n = 0; n <= 10; n++) {
@@ -1267,7 +1283,7 @@ const headMap = new V3(), _inv = new THREE.Matrix4();
 function insideSolid(p) { for (const s of solids) if (p.x > s.x0 + .05 && p.x < s.x1 - .05 && p.z > s.z0 + .05 && p.z < s.z1 - .05 && p.y < s.y1) return true; return false; }
 function updateWorld(dt) {
   const ag = agentPts();
-  updateTraffic(dt, ag); updatePeds(dt); updateCashier(dt); updateElevator(dt); waterT.offset.y += dt * 1.4;
+  updateTraffic(dt, ag); updatePeds(dt); updateCashier(dt); updateElevator(dt); updateFall(dt); waterT.offset.y += dt * 1.4;
   const d = Math.min(...ag.map(p => Math.hypot(p.x - SH.x0, p.z - SH.dz)));
   doorT += ((d < 2.6 ? 1 : 0) - doorT) * Math.min(1, dt * 2.5);
   const e = doorT * doorT * (3 - 2 * doorT);
@@ -1647,7 +1663,7 @@ function teleport(x, z) {
     world.position.x = h.x - (c * x + s * z); world.position.z = h.z - (-s * x + c * z); world.position.y += elev; world.updateMatrixWorld(true);
     fade = 1;
   } else { ctl.pos.x = x; ctl.pos.z = z; if (D) { ctl.yaw = angD - Math.PI; ctl.pitch = 0; } }
-  elev = 0; closeMap(); ipdUI.visible = false; uiShown = false;
+  elev = 0; fall = null; closeMap(); ipdUI.visible = false; uiShown = false;
 }
 
 // --- carte : vue de dessus du quartier (rendue à l'ouverture), on vise un endroit et on touche l'écran
@@ -1804,7 +1820,7 @@ const elBtns = []; let elHover = null;
   box(cabin, dark, c0 + .06, c0 + .1, .9, .94, c0 + .2, c1 - .2);                                  // main courante
   el.cabDoors = [box(cabin, steel, c1 - .1, c1 - .07, 0, 2.25, door0, door0 + .52), box(cabin, steel, c1 - .1, c1 - .07, 0, 2.25, door1 - .52, door1)];
   el.landDoors = [];
-  for (let n = 0; n <= 10; n++) el.landDoors.push([box(world, steel, SHAFT.x1 + .005, SHAFT.x1 + .035, lvl(n), lvl(n) + 2.25, door0, door0 + .52), box(world, steel, SHAFT.x1 + .005, SHAFT.x1 + .035, lvl(n), lvl(n) + 2.25, door1 - .52, door1)]);
+  for (let n = 0; n <= 11; n++) el.landDoors.push([box(world, steel, SHAFT.x1 + .005, SHAFT.x1 + .035, lvl(n), lvl(n) + 2.25, door0, door0 + .52), box(world, steel, SHAFT.x1 + .005, SHAFT.x1 + .035, lvl(n), lvl(n) + 2.25, door1 - .52, door1)]);
   // afficheur de l'étage au-dessus de la porte, dans la cabine
   const dc = document.createElement('canvas'); dc.width = 128; dc.height = 64; el.disp = { c: dc, t: new THREE.CanvasTexture(dc) };
   const dm = new THREE.Mesh(new THREE.PlaneGeometry(.24, .12), new THREE.MeshBasicMaterial({ map: el.disp.t })); dm.position.set(c1 - .075, 2.33, -8.5); dm.rotation.y = -Math.PI / 2; cabin.add(dm);
@@ -1814,13 +1830,13 @@ const elBtns = []; let elHover = null;
   };
   // tableau de commande sur le fond de la cabine (face à la porte) : RDC en bas à gauche, 10 en haut
   el.panel = [];
-  for (let n = 0; n <= 10; n++) { const r = Math.floor(n / 4), c = n % 4; el.panel.push(btn(n ? String(n) : 'RDC', .13, .085, n ? 170 : 120, cabin, c0 + .065, 1.4 + r * .11, -8.5 - (c - 1.5) * .145, Math.PI / 2, () => { el.autoT = null; elGo(n); })); el.panel[n].userData.floor = n; }
+  for (let n = 0; n <= 11; n++) { const r = Math.floor(n / 4), c = n % 4; el.panel.push(btn(n === 11 ? 'Toit' : n ? String(n) : 'RDC', .13, .085, n && n < 11 ? 170 : 120, cabin, c0 + .065, 1.4 + r * .11, -8.5 - (c - 1.5) * .145, Math.PI / 2, () => { el.autoT = null; elGo(n); })); el.panel[n].userData.floor = n; }
   // bouton d'appel sur chaque palier, à droite de la porte
-  for (let n = 0; n <= 10; n++) btn('Appeler', .2, .08, 120, world, SHAFT.x1 + .045, lvl(n) + 1.25, door1 + .3, Math.PI / 2, () => elGo(n)).userData.call = n;
+  for (let n = 0; n <= 11; n++) btn('Appeler', .2, .08, 120, world, SHAFT.x1 + .045, lvl(n) + 1.25, door1 + .3, Math.PI / 2, () => elGo(n)).userData.call = n;
 }
 function drawFloorDisp(n) {
   const g = el.disp.c.getContext('2d'); g.fillStyle = '#111'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#ff7a2a'; g.font = 'bold 46px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText((el.v > .05 ? '▲' : el.v < -.05 ? '▼' : '') + (n ? n : 'RDC'), 64, 34); el.disp.t.needsUpdate = true;
+  g.fillText((el.v > .05 ? '▲' : el.v < -.05 ? '▼' : '') + (n === 11 ? 'T' : n ? n : 'RDC'), 64, 34); el.disp.t.needsUpdate = true;
 }
 function ding() {
   if (!actx) return; const t = actx.currentTime;
@@ -1836,11 +1852,38 @@ function setElev(v) { const d = v - elev; if (!d) return; elev = v; if (mode ===
 const inCabXZ = (x, z) => x > SHAFT.c0 && x < SHAFT.c1 && z > SHAFT.c0 && z < SHAFT.c1;
 const inTowerXZ = (x, z, m = 0) => x > TW.x0 + m && x < TW.x1 - m && z > TW.z0 + m && z < TW.z1 - m;
 // danger (voile sombre) : en étage hors de la tour, ou dans la gaine sans cabine
-const towerVoid = () => (elev > 1 && !inTowerXZ(headMap.x, headMap.z, -.3)) || (inCabXZ(headMap.x, headMap.z) && Math.abs(el.y - elev) > .6);
+const onRoofLvl = () => Math.abs(elev - RT) < .3;
+const onPlank = (x, z, m = 0) => x > PLANK.x0 && x < PLANK.x1 && z > PLANK.z0 - m && z < PLANK.z1 + m;
+const onRoofTop = (x, z) => x > CAP.x0 && x < CAP.x1 && z > CAP.z0 && z < CAP.z1;
+const towerVoid = () => (elev > 1 && !onRoofLvl() && !inTowerXZ(headMap.x, headMap.z, -.3)) || (inCabXZ(headMap.x, headMap.z) && Math.abs(el.y - elev) > .6);
+// la chute : sur le toit, hors de la terrasse et de la planche (ou au bout de la planche) → on tombe jusqu'au sol
+let fall = null, valleeT = 0;
+function thud() {
+  if (!actx) return; const t = actx.currentTime, n = actx.sampleRate * .5, buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4);
+  const src = actx.createBufferSource(), lp = actx.createBiquadFilter(), g = actx.createGain(); src.buffer = buf; lp.type = 'lowpass'; lp.frequency.value = 220; g.gain.value = 1.4; src.connect(lp).connect(g).connect(actx.destination); src.start(t);
+}
+function whoosh() {
+  if (!actx) return; const t = actx.currentTime, n = actx.sampleRate * 2.6, buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.min(1, i / n * 2.5) * .5;
+  const src = actx.createBufferSource(), bp = actx.createBiquadFilter(), g = actx.createGain(); src.buffer = buf; bp.type = 'bandpass'; bp.frequency.setValueAtTime(300, t); bp.frequency.linearRampToValueAtTime(1400, t + 2.5); g.gain.value = .5; src.connect(bp).connect(g).connect(actx.destination); src.start(t);
+}
+function updateFall(dt) {
+  if (!fall && onRoofLvl() && !onRoofTop(headMap.x, headMap.z) && !onPlank(headMap.x, headMap.z, .12)) { fall = { v: 0 }; whoosh(); }
+  if (!fall) return;
+  fall.v += 9.8 * dt; const y = Math.max(0, elev - fall.v * dt);
+  setElev(y);
+  if (y === 0) { fall = null; thud(); fade = 1; }
+}
+// 3e étage : la porte s'ouvre sur la vallée (jeu Vallée VR)
+function goVallee() {
+  valleeT = performance.now() + 1300;
+  setTimeout(() => { try { const s = renderer.xr.getSession(); if (s) s.end(); } catch (e) {} location.href = 'https://test77000-cpu.github.io/vallee-vr/?depuis=quartier'; }, 1300);
+}
 function updateElevator(dt) {
   const riding = inCabXZ(headMap.x, headMap.z) && Math.abs(elev - el.y) < .6;
   // appel automatique : à moins de 2 m de la porte de l'ascenseur, sur un palier, la cabine vient (ou s'ouvre si elle est déjà là)
-  let nf = -1; for (let n = 0; n <= 10; n++) if (Math.abs(lvl(n) - elev) < .3) nf = n;
+  let nf = -1; for (let n = 0; n <= 11; n++) if (Math.abs(lvl(n) - elev) < .3) nf = n;
   const near = nf >= 0 && !riding && inTowerXZ(headMap.x, headMap.z) && Math.hypot(headMap.x - SHAFT.x1, headMap.z - (SHAFT.door0 + SHAFT.door1) / 2) < 2;
   if (near) {
     if (el.floor !== nf || el.st === 'moving') { if (el.target !== nf || el.st === 'open') elGo(nf); }
@@ -1856,7 +1899,7 @@ function updateElevator(dt) {
   else if (el.st === 'moving') {
     const goal = lvl(el.target), d = goal - el.y, a = 1.2, vt = Math.sign(d) * Math.min(3.5, Math.sqrt(2 * a * Math.abs(d)));
     el.v += Math.max(-a * 1.5 * dt, Math.min(a * 1.5 * dt, vt - el.v)); el.y += el.v * dt;
-    if (Math.abs(d) < .005 || Math.sign(goal - el.y) !== Math.sign(d)) { el.y = goal; el.v = 0; el.floor = el.target; el.st = 'opening'; ding(); }
+    if (Math.abs(d) < .005 || Math.sign(goal - el.y) !== Math.sign(d)) { el.y = goal; el.v = 0; el.floor = el.target; el.st = 'opening'; ding(); if (riding && el.floor === 3) goVallee(); }
   } else if (el.st === 'opening') { el.door = Math.min(1, el.door + dt / 1.3); if (el.door === 1) { el.st = 'open'; el.hold = 6; } }
   else if (el.st === 'open') {
     el.hold -= dt;
@@ -1867,7 +1910,7 @@ function updateElevator(dt) {
   cabin.position.y = el.y;
   const o = el.door * .5; el.cabDoors[0].position.z = SHAFT.door0 + .26 - o; el.cabDoors[1].position.z = SHAFT.door1 - .26 + o;
   el.landDoors.forEach((p, n) => { const k = n === el.floor && el.st !== 'moving' ? o : 0; p[0].position.z = SHAFT.door0 + .26 - k; p[1].position.z = SHAFT.door1 - .26 + k; });
-  const nShow = el.st !== 'moving' ? el.floor : el.y < lvl(1) / 2 ? 0 : Math.min(10, Math.max(1, Math.round((el.y - lvl(1)) / FH) + 1));
+  const nShow = el.st !== 'moving' ? el.floor : el.y < lvl(1) / 2 ? 0 : el.y > lvl(10) + 1.7 ? 11 : Math.min(10, Math.max(1, Math.round((el.y - lvl(1)) / FH) + 1));
   const key = nShow * 10 + Math.sign(Math.round(el.v * 10)) + 1;
   if (key !== el.shown) { el.shown = key; drawFloorDisp(nShow); }
 }
@@ -1904,7 +1947,8 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, fal
 function collide(x, z) {
   const r = .25;
   if (Math.abs(x) > 70 || Math.abs(z) > 70) return true;
-  if (elev > 1 && !inTowerXZ(x, z, .2)) return true;                                   // en étage : on reste dans la tour
+  if (elev > 1 && !onRoofLvl() && !fall && !inTowerXZ(x, z, .2)) return true;          // en étage : on reste dans la tour
+  if (onRoofLvl() && !(onRoofTop(x, z) && x > CAP.x0 + .4 && x < CAP.x1 - .4 && z > CAP.z0 + .4 && z < CAP.z1 - .4) && !onPlank(x, z, -.05) && x < PLANK.x1) return true; // garde-corps
   const cIn = inCabXZ(x, z), cWas = inCabXZ(headMap.x, headMap.z), ok = el.door > .7 && Math.abs(el.y - elev) < .3;
   if (cIn !== cWas && !ok) return true;                                                  // portes fermées / pas de cabine à cet étage
   for (const s of solids.concat(dynSolids)) if (s.y1 > .3 && x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) return true;
@@ -2064,7 +2108,7 @@ function xrFrame(frame, dt) {
   }
   updateUI(headM, dt); updateTalk(headM, dt); updateElevUI(headM);
   if (handMode === 'off') { hands.L.g.visible = hands.R.g.visible = gun.visible = false; arms.forEach(A => A.g.visible = false); } else { updateHands(now, headM); updateGun(now, dt); }
-  const target = lost ? .85 : insideSolid(headMap) || towerVoid() ? .75 : 0;
+  const target = valleeT ? 1 : lost ? .85 : insideSolid(headMap) || towerVoid() ? .75 : 0;
   fade += (target - fade) * Math.min(1, dt * 4);
   renderer.xr.enabled = false;
   if (mapDirty) renderMap();
@@ -2095,7 +2139,7 @@ renderer.setAnimationLoop((t, frame) => {
   // à l'écran (menu, aperçu) : une seule image ; la vue gauche + droite est réservée au casque
   if (mapDirty) renderMap();
   const sz = renderer.getDrawingBufferSize(_sz);
-  renderStereo(cam.matrixWorld, sz.x, sz.y, mode === 'preview' && (insideSolid(headMap) || towerVoid()) ? .75 : 0, true);
+  renderStereo(cam.matrixWorld, sz.x, sz.y, mode === 'preview' && (insideSolid(headMap) || towerVoid()) ? .75 : valleeT ? 1 : 0, true);
   renderer.setRenderTarget(null); renderer.render(postScene, postCam);
 });
 $('#load').remove();
@@ -2122,7 +2166,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { fall: () => fall, el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
