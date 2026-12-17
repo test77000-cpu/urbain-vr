@@ -11,7 +11,7 @@ par la caméra arrière du téléphone (WebXR + ARCore).
 - La tour Horizon se visite : porte sur la rue, hall, ascenseur (boutons au regard : « Appeler » sur le palier, étages dans la cabine) qui dessert les 10 étages vitrés, avec vue sur le quartier et les collines.
 - Le bouton « Toit » de l'ascenseur mène au toit : une planche dépasse de 2 m côté est ; au-delà (ou à côté), on tombe jusqu'au sol
 - S'arrêter au 3e étage avec l'ascenseur ouvre directement le jeu Vallée VR
-- Un petit hélicoptère attend sur le toit : en s'en approchant, une bulle propose de le piloter. Il va là où l'on regarde (regard droit devant : à l'horizontale ; vers le haut ou le bas : il monte ou descend ; regard très plongeant : il descend sur place). Un toucher l'arrête ou le fait repartir. Il se pose dans la rue ou sur le toit de la tour, et une bulle propose alors d'en descendre
+- Un hélicoptère vert (modélisé et ombré dans Blender : blender/helico.py → helico_v1.glb) attend sur sa plateforme ronde, en porte-à-faux à l'ouest du toit, reliée au toit par une passerelle. En s'en approchant, une bulle propose de le piloter. Il va là où l'on regarde (regard droit devant : à l'horizontale ; vers le haut ou le bas : il monte ou descend ; regard très plongeant : il descend sur place). Un toucher l'arrête ou le fait repartir. Il se pose dans la rue ou sur le toit de la tour, et une bulle propose alors d'en descendre
 - La caissière de l'épicerie : on lui parle au regard, elle va chercher l'article demandé dans les rayons et le pose sur le comptoir
 - La place des Muses, au sud-ouest : fontaine à vasque, statues grecques (Athéna, Apollon, Calliope), bancs
 - Une épicerie au rez-de-chaussée, avec porte automatique, rayons, frigos et comptoir

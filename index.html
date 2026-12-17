@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 47 · sortie de l'hélicoptère réparée</p>
+  <p class="small" id="ver">Version 48 · hélicoptère vert (Blender) sur sa plateforme</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -533,6 +533,8 @@ const lvl = n => n === 0 ? 0 : n === 11 ? GH + 10 * FH + .4 : GH + (n - 1) * FH 
 // toit-terrasse : dalle percée pour l'ascenseur, gravier, garde-corps (ouvert à l'est pour la planche) et planche de 2 m au-dessus du vide
 const RT = lvl(11), CAP = { x0: -H - .22, x1: -SW + .22, z0: -H - .22, z1: -SW + .22 };
 const PLANK = { x0: -SW - .9, x1: CAP.x1 + 2, z0: -8.73, z1: -8.27 };
+// plateforme de l'hélicoptère (Ø 8 m, en porte-à-faux à l'ouest du toit) et sa passerelle (1,5 m de large)
+const PAD = { cx: CAP.x0 - 1.2 - 4, cz: -8.5, r: 4 }, GANG = { x0: CAP.x0 - 1.2 - .35, x1: CAP.x0 + .15, z0: -9.25, z1: -7.75 };
 { // façades du hall (texture du rez-de-chaussée), découpées pour la porte
   const P = [], N = [], U = [], uo = 1.3, x0 = TW.x0, x1 = TW.x1, z0 = TW.z0, z1 = TW.z1;
   const q = (ax, az, bx, bz, y0, y1, nx, nz, ua, ub) => quad(P, N, U, [ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], [nx, 0, nz], [ua, y0 / GH], [ub, y0 / GH], [ub, y1 / GH], [ua, y1 / GH]);
@@ -554,12 +556,43 @@ const PLANK = { x0: -SW - .9, x1: CAP.x1 + 2, z0: -8.73, z1: -8.27 };
   }
   // garde-corps (1,05 m), ouvert à l'est au droit de la planche
   const par = lam(0xb9bfc4);
-  blk(CAP.x0, CAP.x1, RT, RT + 1.05, CAP.z0, CAP.z0 + .15, par); blk(CAP.x0, CAP.x1, RT, RT + 1.05, CAP.z1 - .15, CAP.z1, par); blk(CAP.x0, CAP.x0 + .15, RT, RT + 1.05, CAP.z0, CAP.z1, par);
+  blk(CAP.x0, CAP.x1, RT, RT + 1.05, CAP.z0, CAP.z0 + .15, par); blk(CAP.x0, CAP.x1, RT, RT + 1.05, CAP.z1 - .15, CAP.z1, par); blk(CAP.x0, CAP.x0 + .15, RT, RT + 1.05, CAP.z0, GANG.z0 - .02, par); blk(CAP.x0, CAP.x0 + .15, RT, RT + 1.05, GANG.z1 + .02, CAP.z1, par);
   blk(CAP.x1 - .15, CAP.x1, RT, RT + 1.05, CAP.z0, PLANK.z0 - .12, par); blk(CAP.x1 - .15, CAP.x1, RT, RT + 1.05, PLANK.z1 + .12, CAP.z1, par);
   // la planche (bois) et ses deux tasseaux
   const plankM = lam(0xa4784a);
   blk(PLANK.x0, PLANK.x1, RT + .004, RT + .07, PLANK.z0, PLANK.z1, plankM);
   for (const x of [PLANK.x0 + .3, CAP.x1 - .4]) blk(x - .05, x + .05, RT, RT + .02, PLANK.z0 - .05, PLANK.z1 + .05, lam(0x5a4632));
+  // plateforme : dalle ronde, cercle jaune, « H », garde-corps (ouvert sur la passerelle), jambes de force vers la façade
+  const padM = lam(0x4a5056), padE = lam(0x2f3439), padW = lam(0xf2f2ee), padY = lam(0xf2c230), rail = lam(0xc9cfd4), beam = lam(0x7b848c);
+  const strut = (a, b, rad, m) => { const d = new V3().subVectors(b, a), g = new THREE.CylinderGeometry(rad, rad, d.length(), 8); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d.normalize())); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); add(g, m); };
+  add(new THREE.CylinderGeometry(PAD.r, PAD.r, .3, 48).translate(PAD.cx, RT - .13, PAD.cz), padM);
+  add(new THREE.CylinderGeometry(PAD.r + .05, PAD.r - .3, .25, 48, 1, true).translate(PAD.cx, RT - .4, PAD.cz), padE);
+  add(new THREE.RingGeometry(PAD.r - .95, PAD.r - .7, 64).rotateX(-Math.PI / 2).translate(PAD.cx, RT + .024, PAD.cz), padY);
+  add(new THREE.RingGeometry(PAD.r - .3, PAD.r - .18, 64).rotateX(-Math.PI / 2).translate(PAD.cx, RT + .024, PAD.cz), padW);
+  blk(PAD.cx - .85, PAD.cx - .55, RT + .02, RT + .028, PAD.cz - 1.1, PAD.cz + 1.1, padW); blk(PAD.cx + .55, PAD.cx + .85, RT + .02, RT + .028, PAD.cz - 1.1, PAD.cz + 1.1, padW);
+  blk(PAD.cx - .55, PAD.cx + .55, RT + .02, RT + .028, PAD.cz - .15, PAD.cz + .15, padW);
+  const gap = Math.asin(.8 / PAD.r), NP = 26, pr = PAD.r - .06, padP = a => new V3(PAD.cx + pr * Math.cos(a), 0, PAD.cz - pr * Math.sin(a));
+  let prev = null;
+  for (let i = 0; i <= NP; i++) {
+    const a = gap + (2 * Math.PI - 2 * gap) * i / NP, q = padP(a);
+    strut(new V3(q.x, RT, q.z), new V3(q.x, RT + 1.05, q.z), .028, rail);
+    if (prev) for (const h of [.5, 1.05]) strut(new V3(prev.x, RT + h, prev.z), new V3(q.x, RT + h, q.z), h > 1 ? .035 : .02, rail);
+    prev = q;
+  }
+  for (const a of [Math.PI * .7, Math.PI, Math.PI * 1.3, Math.PI * .35, Math.PI * 1.65]) {   // jambes de force
+    const q = new V3(PAD.cx + (PAD.r - .6) * Math.cos(a), RT - .3, PAD.cz - (PAD.r - .6) * Math.sin(a)), far = Math.abs(Math.cos(a)) > .5 && Math.cos(a) < 0;
+    strut(q, new V3(CAP.x0 - .02, RT - (far ? 7.5 : 3.5), PAD.cz + (q.z - PAD.cz) * .6), .09, beam);
+  }
+  strut(new V3(PAD.cx - PAD.r + .6, RT - .3, PAD.cz), new V3(PAD.cx + PAD.r - .3, RT - .3, PAD.cz), .12, beam);
+  strut(new V3(PAD.cx, RT - .3, PAD.cz - PAD.r + .6), new V3(PAD.cx, RT - .3, PAD.cz + PAD.r - .6), .12, beam);
+  // passerelle (caillebotis) et ses rambardes
+  blk(GANG.x0, GANG.x1, RT - .12, RT + .015, GANG.z0, GANG.z1, lam(0x6f767c));
+  for (let k = 0; k < 6; k++) { const x = GANG.x0 + .1 + k * .3; blk(x, x + .02, RT + .015, RT + .02, GANG.z0, GANG.z1, padE); }
+  for (const z of [GANG.z0 + .03, GANG.z1 - .03]) {
+    for (const x of [GANG.x0 + .3, (GANG.x0 + GANG.x1) / 2 + .1, GANG.x1 - .2]) strut(new V3(x, RT, z), new V3(x, RT + 1.05, z), .028, rail);
+    for (const h of [.5, 1.05]) strut(new V3(GANG.x0 + .3, RT + h, z), new V3(GANG.x1 - .1, RT + h, z), h > 1 ? .035 : .02, rail);
+  }
+  strut(new V3(GANG.x0 + .4, RT - .12, (GANG.z0 + GANG.z1) / 2), new V3(CAP.x0 - .02, RT - 2.2, (GANG.z0 + GANG.z1) / 2), .07, beam);
 }
 building(SW, H, -H, -SW, 2, STYLES[0], { noGround: true, noSolid: true });          // immeuble de l'épicerie
 // Ruelles (2,2 m) : à l'ouest (sud-ouest) et au sud (sud-est), du carrefour jusqu'au bord de la scène
@@ -1855,6 +1888,8 @@ const inTowerXZ = (x, z, m = 0) => x > TW.x0 + m && x < TW.x1 - m && z > TW.z0 +
 // danger (voile sombre) : en étage hors de la tour, ou dans la gaine sans cabine
 const onRoofLvl = () => Math.abs(elev - RT) < .3;
 const onPlank = (x, z, m = 0) => x > PLANK.x0 && x < PLANK.x1 && z > PLANK.z0 - m && z < PLANK.z1 + m;
+const onPad = (x, z, m = 0) => Math.hypot(x - PAD.cx, z - PAD.cz) < PAD.r - m;
+const onGang = (x, z, m = 0) => x > GANG.x0 - .5 && x < GANG.x1 + .6 && z > GANG.z0 + m && z < GANG.z1 - m;
 const onRoofTop = (x, z) => x > CAP.x0 && x < CAP.x1 && z > CAP.z0 && z < CAP.z1;
 const towerVoid = () => (elev > 1 && !onRoofLvl() && !fall && !heli.riding && !inTowerXZ(headMap.x, headMap.z, -.3)) || (inCabXZ(headMap.x, headMap.z) && Math.abs(el.y - elev) > .6);
 // la chute : sur le toit, hors de la terrasse et de la planche (ou au bout de la planche) → on tombe jusqu'au sol
@@ -1870,7 +1905,7 @@ function whoosh() {
   const src = actx.createBufferSource(), bp = actx.createBiquadFilter(), g = actx.createGain(); src.buffer = buf; bp.type = 'bandpass'; bp.frequency.setValueAtTime(300, t); bp.frequency.linearRampToValueAtTime(1400, t + 2.5); g.gain.value = .5; src.connect(bp).connect(g).connect(actx.destination); src.start(t);
 }
 function updateFall(dt) {
-  if (!fall && !heli.riding && onRoofLvl() && !onRoofTop(headMap.x, headMap.z) && !onPlank(headMap.x, headMap.z, .12)) { fall = { v: 0 }; whoosh(); }
+  if (!fall && !heli.riding && onRoofLvl() && !onRoofTop(headMap.x, headMap.z) && !onPlank(headMap.x, headMap.z, .12) && !onPad(headMap.x, headMap.z, -.2) && !onGang(headMap.x, headMap.z, -.2)) { fall = { v: 0 }; whoosh(); }
   if (!fall) return;
   fall.v += 9.8 * dt; const y = Math.max(0, elev - fall.v * dt);
   setElev(y);
@@ -1882,11 +1917,11 @@ function goVallee() {
   setTimeout(() => { try { const s = renderer.xr.getSession(); if (s) s.end(); } catch (e) {} location.href = 'https://test77000-cpu.github.io/vallee-vr/?depuis=quartier'; }, 1300);
 }
 // --- l'hélicoptère du toit : on s'en approche, on le pilote du regard (il va là où l'on regarde), on se pose, on descend
-const HELI_HOME = { x: -8.3, z: -10.9, yaw: -Math.PI / 2 };
+const HELI_HOME = { x: PAD.cx, z: PAD.cz, yaw: 0 };
 const heli = { x: HELI_HOME.x, y: RT, z: HELI_HOME.z, yaw: HELI_HOME.yaw, st: 'parked', riding: false, go: false, vx: 0, vy: 0, vz: 0, rot: 0, lift: 0, cool: false, hintT: 0 };
 const heliG = new THREE.Group(); world.add(heliG);
 {
-  const red = lam(0xc8352e), white = lam(0xf2f2ee), dark = lam(0x2a2f35), metal = lam(0x8d949b);
+  const red = lam(0x2f8f3e), white = lam(0xf2f2ee), dark = lam(0x2a2f35), metal = lam(0x8d949b);   // modèle simple, en attendant celui de Blender
   const glass = new THREE.MeshBasicMaterial({ color: 0x86c3ea, transparent: true, opacity: .24, side: THREE.DoubleSide, depthWrite: false });
   const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); heliG.add(o); return o; };
   const cyl = (r0, r1, l, m, x, y, z, rx = 0, rz = 0) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, l, 12), m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); heliG.add(o); return o; };
@@ -1911,6 +1946,20 @@ const heliG = new THREE.Group(); world.add(heliG);
   for (const a of [0, Math.PI / 2]) { const b = new THREE.Mesh(new THREE.BoxGeometry(4.8, .03, .2), dark); b.rotation.y = a; heli.rotor.add(b); }
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(.14, .14, .12, 12), metal); heli.rotor.add(hub);
 }
+// modèle détaillé, fait dans Blender (blender/helico.py) : carlingue, rotor, rotor de queue (ombrage précalculé), verrière
+const heliTail = (x, z) => { const fx = -Math.sin(heli.yaw), fz = -Math.cos(heli.yaw), dx = x - heli.x, dz = z - heli.z, a = -(dx * fx + dz * fz), l = Math.abs(dx * fz - dz * fx); return a > 1 && a < 3.9 && l < .35; };
+new GLTFLoader().load('helico_v1.glb', g => {
+  const root = g.scene, rotor = root.getObjectByName('rotor'), tail = root.getObjectByName('rotor_queue');
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    o.material = o.name === 'verriere' || o.parent?.name === 'verriere'
+      ? new THREE.MeshBasicMaterial({ color: 0x9fd2f0, transparent: true, opacity: .2, side: THREE.DoubleSide, depthWrite: false })
+      : new THREE.MeshLambertMaterial({ map: o.material.map, side: THREE.DoubleSide });
+    if (o.material.transparent) o.renderOrder = 5;
+  });
+  if (!rotor || !tail) return;
+  heliG.clear(); heliG.add(root); heli.rotor = rotor; heli.tailRot = tail; placeHeli();
+}, undefined, () => {});
 function placeHeli() { heliG.position.set(heli.x, heli.y, heli.z); heliG.rotation.y = heli.yaw; heliG.updateMatrixWorld(true); }
 placeHeli();
 // déplace le joueur dans le plan du quartier (dans le casque : on déplace la ville en sens inverse)
@@ -1924,12 +1973,13 @@ function shiftMap(dx, dz) {
 function heliFloor(x, z) {
   const r = 1.0; let f = 0;
   if (x > CAP.x0 - r && x < CAP.x1 + r && z > CAP.z0 - r && z < CAP.z1 + r) f = RT;
+  if (Math.hypot(x - PAD.cx, z - PAD.cz) < PAD.r + r) f = RT;
   if (x > SHAFT.x0 - r && x < SHAFT.x1 + r && z > SHAFT.z0 - r && z < SHAFT.z1 + r) f = RT + 3;
   for (const s of roofs) if (x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) f = Math.max(f, s.y1);
   for (const s of solids) if (s.y1 > .3 && s.y1 < 99 && x > s.x0 - .5 && x < s.x1 + .5 && z > s.z0 - .5 && z < s.z1 + .5) f = Math.max(f, s.y1);   // arbres, réverbères… : marge réduite
   return f;
 }
-const heliLandable = (x, z, f) => f === 0 || (f === RT && x > CAP.x0 + .3 && x < CAP.x1 - .3 && z > CAP.z0 + .3 && z < CAP.z1 - .3);
+const heliLandable = (x, z, f) => f === 0 || (f === RT && (onPad(x, z, 1.6) || (x > CAP.x0 + .3 && x < CAP.x1 - .3 && z > CAP.z0 + .3 && z < CAP.z1 - .3)));
 // bruit du rotor
 let heliSnd = null;
 function heliSound(on) {
@@ -1980,7 +2030,7 @@ function heliLeave() {
   for (const [a, b] of cand) {   // (côté, avant)
     const x = heli.x - fz * a + fx * b, z = heli.z + fx * a + fz * b;
     const ok = f < 1 ? !solids.concat(dynSolids).some(s => s.y1 > .3 && x > s.x0 - .4 && x < s.x1 + .4 && z > s.z0 - .4 && z < s.z1 + .4) && Math.abs(x) < 70 && Math.abs(z) < 70
-      : x > CAP.x0 + .5 && x < CAP.x1 - .5 && z > CAP.z0 + .5 && z < CAP.z1 - .5 && !(x > SHAFT.x0 - .3 && x < SHAFT.x1 + .3 && z > SHAFT.z0 - .3 && z < SHAFT.z1 + .3);
+      : (onPad(x, z, .6) || onGang(x, z, .3) || (x > CAP.x0 + .5 && x < CAP.x1 - .5 && z > CAP.z0 + .5 && z < CAP.z1 - .5 && !(x > SHAFT.x0 - .3 && x < SHAFT.x1 + .3 && z > SHAFT.z0 - .3 && z < SHAFT.z1 + .3))) && !heliTail(x, z);
     if (ok) { spot = { x, z }; break; }
   }
   hHide(); heli.riding = false; heli.st = 'parked'; heli.y = f; heli.cool = true; heliSound(false); blip(false);
@@ -2122,10 +2172,12 @@ function collide(x, z) {
   const r = .25;
   if (Math.abs(x) > 70 || Math.abs(z) > 70) return true;
   if (elev > 1 && !onRoofLvl() && !fall && !inTowerXZ(x, z, .2)) return true;          // en étage : on reste dans la tour
-  if (onRoofLvl() && !(onRoofTop(x, z) && x > CAP.x0 + .4 && x < CAP.x1 - .4 && z > CAP.z0 + .4 && z < CAP.z1 - .4) && !onPlank(x, z, -.05) && x < PLANK.x1) return true; // garde-corps
-  if (!heli.riding && Math.abs(heli.y - elev) < .6 && Math.hypot(x - heli.x, z - heli.z) < 1.3) return true;   // l'hélicoptère posé
+  if (onRoofLvl() && !(onRoofTop(x, z) && x > CAP.x0 + .4 && x < CAP.x1 - .4 && z > CAP.z0 + .4 && z < CAP.z1 - .4) && !onPlank(x, z, -.05) && x < PLANK.x1
+      && !onPad(x, z, .4) && !onGang(x, z, .2)) return true; // garde-corps (toit, plateforme, passerelle)
+  if (!heli.riding && Math.abs(heli.y - elev) < .6 && (Math.hypot(x - heli.x, z - heli.z) < 1.3 || heliTail(x, z))) return true;   // l'hélicoptère posé
   const cIn = inCabXZ(x, z), cWas = inCabXZ(headMap.x, headMap.z), ok = el.door > .7 && Math.abs(el.y - elev) < .3;
   if (cIn !== cWas && !ok) return true;                                                  // portes fermées / pas de cabine à cet étage
+  if (onRoofLvl()) return false;                                                          // sur le toit : seules les règles ci-dessus
   for (const s of solids.concat(dynSolids)) if (s.y1 > .3 && x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) return true;
   return false;
 }
