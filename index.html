@@ -68,7 +68,7 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 48 · hélicoptère vert (Blender) sur sa plateforme</p>
+  <p class="small" id="ver">Version 49 · hélicoptère vert (Blender), plateforme, lumière précalculée</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -922,7 +922,7 @@ const nearGroup = new THREE.Group(); world.add(nearGroup);
 for (const [P, grp] of [[parts, world], [nearParts, nearGroup]]) for (const [mat, list] of P) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.matrixAutoUpdate = false; grp.add(m); }
 parts.clear(); nearParts.clear();
 // Éclairage précalculé dans Blender (ombres, occlusion, rebonds) : ville_<BAKE>.glb + ville_lumiere_<BAKE>.jpg à côté de la page.
-const BAKE = 'v8'; // à changer à chaque nouveau baking (fichiers ville_<BAKE>.glb / ville_lumiere_<BAKE>.jpg)
+const BAKE = 'v9'; // à changer à chaque nouveau baking (fichiers ville_<BAKE>.glb / ville_lumiere_<BAKE>.jpg)
 const LM_K = 2; // la texture d'éclairage est stockée à 1/LM_K pour ne pas saturer
 const nearMats = new Map(nearGroup.children.map(m => [m.material.name, m.material]));
 let baked = false;
@@ -1948,7 +1948,7 @@ const heliG = new THREE.Group(); world.add(heliG);
 }
 // modèle détaillé, fait dans Blender (blender/helico.py) : carlingue, rotor, rotor de queue (ombrage précalculé), verrière
 const heliTail = (x, z) => { const fx = -Math.sin(heli.yaw), fz = -Math.cos(heli.yaw), dx = x - heli.x, dz = z - heli.z, a = -(dx * fx + dz * fz), l = Math.abs(dx * fz - dz * fx); return a > 1 && a < 3.9 && l < .35; };
-new GLTFLoader().load('helico_v2.glb', g => {
+new GLTFLoader().load('helico_v3.glb', g => {
   const root = g.scene, rotor = root.getObjectByName('rotor'), tail = root.getObjectByName('rotor_queue');
   root.traverse(o => {
     if (!o.isMesh) return;

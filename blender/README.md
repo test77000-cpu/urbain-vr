@@ -39,6 +39,6 @@ Après une modification, changez le numéro dans le nom du fichier (et `HANDS_GL
 ## Hélicoptère
 
 ```
-python helico.py ../helico_v2.glb
+python helico.py ../helico_v3.glb
 ```
 Modélisation (cabine en œuf, verrière, poutre, dérive, patins, rotors), dépliage UV et précalcul couleur × occlusion ambiante (Cycles) en une texture par pièce : carlingue, rotor, rotor_queue ; la verrière reste transparente.

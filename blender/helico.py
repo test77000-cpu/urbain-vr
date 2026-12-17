@@ -1,10 +1,10 @@
 # Hélicoptère vert de la tour Horizon : modélisé, déplié (UV) et ombré (occlusion ambiante précalculée) dans Blender.
-# Usage : python helico.py ../helico_v2.glb   (bpy en module ; Blender 4+/5)
+# Usage : python helico.py ../helico_v3.glb   (bpy en module ; Blender 4+/5)
 # Repère : origine = sous les patins, à l'aplomb de la tête du pilote ; nez vers -Z dans three.js (+Y dans Blender).
 import bpy, bmesh, math, sys
 from mathutils import Vector, Matrix
 
-OUT = sys.argv[-1] if sys.argv[-1].endswith('.glb') else '../helico_v2.glb'
+OUT = sys.argv[-1] if sys.argv[-1].endswith('.glb') else '../helico_v3.glb'
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scn = bpy.context.scene
 
@@ -172,7 +172,7 @@ for sx in (-.88, .88):
 for side in (-1, 1):
     cu = bpy.data.curves.new('immat', 'FONT'); cu.body = 'F-VRHL'; cu.size = .2; cu.extrude = .004; cu.align_x = 'CENTER'
     t = bpy.data.objects.new('immat', cu); scn.collection.objects.link(t); t.data.materials.append(WHITE)
-    t.rotation_euler = (math.pi / 2, 0, -math.pi / 2 if side > 0 else math.pi / 2)
+    t.rotation_euler = (math.pi / 2, 0, math.pi / 2 if side > 0 else -math.pi / 2)
     t.location = T(side * .2, 1.42, 1.9 if side > 0 else 1.9)
 
 # --- rotor principal (objet à part, tourne autour de l'axe vertical) : moyeu + 2 pales vrillées et effilées
