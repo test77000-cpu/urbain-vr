@@ -1,10 +1,10 @@
 # Hélicoptère vert de la tour Horizon : modélisé, déplié (UV) et ombré (occlusion ambiante précalculée) dans Blender.
-# Usage : python helico.py ../helico_v1.glb   (bpy en module ; Blender 4+/5)
+# Usage : python helico.py ../helico_v2.glb   (bpy en module ; Blender 4+/5)
 # Repère : origine = sous les patins, à l'aplomb de la tête du pilote ; nez vers -Z dans three.js (+Y dans Blender).
 import bpy, bmesh, math, sys
 from mathutils import Vector, Matrix
 
-OUT = sys.argv[-1] if sys.argv[-1].endswith('.glb') else '../helico_v1.glb'
+OUT = sys.argv[-1] if sys.argv[-1].endswith('.glb') else '../helico_v2.glb'
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scn = bpy.context.scene
 

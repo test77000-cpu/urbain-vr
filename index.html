@@ -1948,7 +1948,7 @@ const heliG = new THREE.Group(); world.add(heliG);
 }
 // modèle détaillé, fait dans Blender (blender/helico.py) : carlingue, rotor, rotor de queue (ombrage précalculé), verrière
 const heliTail = (x, z) => { const fx = -Math.sin(heli.yaw), fz = -Math.cos(heli.yaw), dx = x - heli.x, dz = z - heli.z, a = -(dx * fx + dz * fz), l = Math.abs(dx * fz - dz * fx); return a > 1 && a < 3.9 && l < .35; };
-new GLTFLoader().load('helico_v1.glb', g => {
+new GLTFLoader().load('helico_v2.glb', g => {
   const root = g.scene, rotor = root.getObjectByName('rotor'), tail = root.getObjectByName('rotor_queue');
   root.traverse(o => {
     if (!o.isMesh) return;
