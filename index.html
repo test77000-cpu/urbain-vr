@@ -1062,7 +1062,7 @@ const nearGroup = new THREE.Group(); world.add(nearGroup);
 for (const [P, grp] of [[parts, world], [nearParts, nearGroup]]) for (const [mat, list] of P) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.matrixAutoUpdate = false; grp.add(m); }
 parts.clear(); nearParts.clear();
 // Éclairage précalculé dans Blender (ombres, occlusion, rebonds) : ville_<BAKE>.glb + ville_lumiere_<BAKE>.jpg à côté de la page.
-const BAKE = 'v9'; // à changer à chaque nouveau baking (fichiers ville_<BAKE>.glb / ville_lumiere_<BAKE>.jpg)
+const BAKE = 'v10'; // à changer à chaque nouveau baking (fichiers ville_<BAKE>.glb / ville_lumiere_<BAKE>.jpg)
 const LM_K = 2; // la texture d'éclairage est stockée à 1/LM_K pour ne pas saturer
 const nearMats = new Map(nearGroup.children.map(m => [m.material.name, m.material]));
 let baked = false;
@@ -1489,11 +1489,15 @@ function updateEnv(dt) {
   ENV.rain += ((S.meteo === 'pluie' ? 1 : 0) - ENV.rain) * k; ENV.snow += ((S.meteo === 'neige' ? 1 : 0) - ENV.snow) * k;
   const day = sstep(0, 1, ENV.day), Lk = (.06 + .94 * day) * (1 - .42 * ENV.cloud), night = 1 - sstep(.2, .55, ENV.day);
   envNight = night;
-  hemi.intensity = 1.5 * Lk + .12 * night; hemi.color.setHex(night > .5 ? 0x9fb0d8 : 0xe6f0ff);
+  // à l'intérieur (boulangerie, épicerie, tour) : la lumière des plafonniers reste allumée
+  const hx = headMap.x, hz = headMap.z, indoor = (hx > BK.x0 && hx < BK.x1 && hz > BK.z0 && hz < BK.z1) || (hx > IX0 && hx < IX1 && hz > IZ0 && hz < IZ1) || inTowerXZ(hx, hz, 0);
+  ENV.in = (ENV.in || 0) + ((indoor ? 1 : 0) - (ENV.in || 0)) * Math.min(1, dt * 3);
+  const Li = Lk + (Math.max(Lk, .85) - Lk) * ENV.in;
+  hemi.intensity = 1.5 * Li + .12 * night; hemi.color.setHex(night > .5 ? 0x9fb0d8 : 0xe6f0ff);
   sun.intensity = 2.4 * Lk * (1 - .8 * ENV.cloud);
   sun.color.setHex(0xfff1dc).lerp(C_DUSK, Math.max(0, 1 - Math.abs(ENV.day - .4) * 4) * .6);
-  for (const m of bakedMats) m.lightMapIntensity = Math.PI * LM_K * Lk;
-  for (const [m, base] of bakedRaw) m.color.copy(base).multiplyScalar(.3 + .7 * Math.min(1, Lk * 1.2));
+  for (const m of bakedMats) m.lightMapIntensity = Math.PI * LM_K * Li;
+  for (const [m, base] of bakedRaw) m.color.copy(base).multiplyScalar(.3 + .7 * Math.min(1, Li * 1.2));
   if (lampBaked) lampBaked[0].color.copy(lampBaked[1]).multiplyScalar((.3 + .7 * Math.min(1, Lk * 1.2)) * (1 - night)).add(_c1.setHex(0xffd27a).multiplyScalar(night));
   lampGlow.emissiveIntensity = .6 + 2.4 * night;
   // ciel et brume

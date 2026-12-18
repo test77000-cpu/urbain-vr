@@ -1,10 +1,10 @@
 // Quartier VR : tout le jeu est gardé sur le téléphone pour jouer hors connexion.
 // La page (index.html) est reprise sur le réseau quand il y en a (mises à jour), sinon depuis le téléphone ;
 // les autres fichiers (noms versionnés) viennent du téléphone dès qu'ils y sont.
-const V = 'quartier-v50';
+const V = 'quartier-v51';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png',
-  'ville_v9.glb', 'ville_lumiere_v9.jpg', 'helico_v3.glb', 'mains_pistolet_v1.glb',
+  'ville_v10.glb', 'ville_lumiere_v10.jpg', 'helico_v3.glb', 'mains_pistolet_v1.glb',
   'lib/three/build/three.module.min.js',
   'lib/three/examples/jsm/utils/BufferGeometryUtils.js', 'lib/three/examples/jsm/loaders/GLTFLoader.js',
   'lib/three/examples/jsm/geometries/RoundedBoxGeometry.js',
