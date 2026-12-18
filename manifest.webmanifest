@@ -1,0 +1,16 @@
+{
+  "name": "Quartier VR",
+  "short_name": "Quartier VR",
+  "description": "Un quartier urbain en réalité virtuelle, à parcourir à pied avec le téléphone dans un casque. Fonctionne hors connexion.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0e161e",
+  "theme_color": "#0e161e",
+  "icons": [
+    { "src": "icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,40 @@
+// Quartier VR : tout le jeu est gardé sur le téléphone pour jouer hors connexion.
+// La page (index.html) est reprise sur le réseau quand il y en a (mises à jour), sinon depuis le téléphone ;
+// les autres fichiers (noms versionnés) viennent du téléphone dès qu'ils y sont.
+const V = 'quartier-v50';
+const FILES = [
+  './', 'index.html', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png',
+  'ville_v9.glb', 'ville_lumiere_v9.jpg', 'helico_v3.glb', 'mains_pistolet_v1.glb',
+  'lib/three/build/three.module.min.js',
+  'lib/three/examples/jsm/utils/BufferGeometryUtils.js', 'lib/three/examples/jsm/loaders/GLTFLoader.js',
+  'lib/three/examples/jsm/geometries/RoundedBoxGeometry.js',
+  'lib/fonts/archivo-latin.woff2', 'lib/fonts/archivo-latin-ext.woff2',
+  'lib/mediapipe/vision_bundle.mjs', 'lib/mediapipe/wasm/vision_wasm_internal.js', 'lib/mediapipe/wasm/vision_wasm_internal.wasm',
+  'lib/mediapipe/hand_landmarker.task',
+];
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('quartier-') && k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  if (req.mode === 'navigate' || url.pathname.endsWith('/index.html') || url.pathname.endsWith('/')) {
+    // page : réseau d'abord (3 s au plus), sinon la copie gardée
+    e.respondWith((async () => {
+      const c = await caches.open(V);
+      try {
+        const r = await Promise.race([fetch(req, { cache: 'no-cache' }), new Promise((_, no) => setTimeout(no, 3000))]);
+        if (r.ok) c.put('index.html', r.clone());
+        return r;
+      } catch (err) { return (await c.match('index.html')) || (await c.match('./')) || Response.error(); }
+    })());
+    return;
+  }
+  e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(r => {
+    if (r.ok && r.type === 'basic') { const cp = r.clone(); caches.open(V).then(c => c.put(req, cp)); }
+    return r;
+  })));
+});

@@ -39,3 +39,11 @@ assombris, lumière qui rebondit) : voir [`blender/`](blender/README.md).
 
 Dans le casque, on ne voit plus le monde réel. Utiliser un espace plat, totalement dégagé,
 d'au moins 25 × 25 m, avec une personne qui accompagne.
+
+## Hors connexion et partage
+
+- Tout ce dont le jeu a besoin est dans le dépôt (three.js, MediaPipe et son modèle de mains, police Archivo dans `lib/`) : aucune ressource externe.
+- `sw.js` (service worker) garde le jeu sur le téléphone dès la première ouverture avec internet ; ensuite il se lance sans connexion (aussi depuis l'icône « Installer sur l'écran d'accueil », `manifest.webmanifest`).
+- Le bouton « Envoyer le jeu par WhatsApp » du menu ouvre WhatsApp avec le lien du jeu.
+- À chaque nouvelle version : changer `V` dans `sw.js` et y mettre à jour la liste des fichiers (ville_vN, helico_vN…).
+- Seul le passage vers Vallée VR (3e étage) demande une connexion.

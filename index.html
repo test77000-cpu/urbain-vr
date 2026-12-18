@@ -6,9 +6,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quartier VR</title>
 <meta name="claude:search" content="Jeu de réalité virtuelle pour smartphone placé dans un casque : un carrefour urbain de 25 × 25 mètres que l'on parcourt en marchant réellement, la position étant suivie par la caméra du téléphone. Rues, ruelles pavées, trottoirs, passages piétons, voitures qui circulent et passants animés, trois immeubles à deux étages, une tour de dix étages et une épicerie au rez-de-chaussée dans laquelle on entre. Mode aperçu à l'écran au clavier, à la souris ou au doigt.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;800&display=swap" rel="stylesheet">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0e161e">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-192.png">
 <style>
+@font-face{font-family:Archivo;font-weight:100 900;font-display:swap;src:url(lib/fonts/archivo-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212}
+@font-face{font-family:Archivo;font-weight:100 900;font-display:swap;src:url(lib/fonts/archivo-latin-ext.woff2) format('woff2');unicode-range:U+0100-02AF,U+0304,U+0308,U+0329,U+1E00-1EFF,U+20A0-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 :root{color-scheme:dark;--ink:#f4f1ea;--panel:rgba(14,22,30,.86);--acc:#f2b33d;--leaf:#2f6b52}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;background:#0e161e;color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -42,7 +46,7 @@ li{margin:4px 0}
 @media(max-width:600px){#menu{inset:auto 10px 10px 10px;max-height:62vh;padding:18px}h1{font-size:34px}#help{font-size:13px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"./lib/three/build/three.module.min.js","three/addons/":"./lib/three/examples/jsm/"}}</script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -68,7 +72,13 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
-  <p class="small" id="ver">Version 49 · hélicoptère vert (Blender), plateforme, lumière précalculée</p>
+  <details open><summary>Partager et jouer hors connexion</summary>
+    <p class="small" id="offline">Préparation du jeu hors connexion…</p>
+    <button id="wa">Envoyer le jeu par WhatsApp</button>
+    <p class="small">Votre contact reçoit le lien : il l'ouvre une fois avec internet (le jeu s'enregistre sur son téléphone), puis il peut jouer sans connexion.</p>
+    <button id="inst" hidden>Installer sur l'écran d'accueil</button>
+  </details>
+  <p class="small" id="ver">Version 50 · hors connexion, envoi par WhatsApp</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1505,8 +1515,9 @@ function updateGun(now, dt) {
 }
 
 // --- suivi des mains : image de la caméra (WebXR « camera-access ») → MediaPipe ---
-const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
-const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+// (copie locale dans lib/mediapipe : marche hors connexion)
+const MP = new URL('lib/mediapipe', location.href).href;
+const MODEL = new URL('lib/mediapipe/hand_landmarker.task', location.href).href;
 let landmarker = null, mpLoading = null, camBinding = null, lastDet = 0;
 function loadHands() {
   return mpLoading = mpLoading || (async () => {
@@ -1893,7 +1904,7 @@ const onGang = (x, z, m = 0) => x > GANG.x0 - .5 && x < GANG.x1 + .6 && z > GANG
 const onRoofTop = (x, z) => x > CAP.x0 && x < CAP.x1 && z > CAP.z0 && z < CAP.z1;
 const towerVoid = () => (elev > 1 && !onRoofLvl() && !fall && !heli.riding && !inTowerXZ(headMap.x, headMap.z, -.3)) || (inCabXZ(headMap.x, headMap.z) && Math.abs(el.y - elev) > .6);
 // la chute : sur le toit, hors de la terrasse et de la planche (ou au bout de la planche) → on tombe jusqu'au sol
-let fall = null, valleeT = 0;
+let fall = null, valleeT = 0, valMsgT = 0;
 function thud() {
   if (!actx) return; const t = actx.currentTime, n = actx.sampleRate * .5, buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4);
@@ -1913,6 +1924,7 @@ function updateFall(dt) {
 }
 // 3e étage : la porte s'ouvre sur la vallée (jeu Vallée VR)
 function goVallee() {
+  if (!navigator.onLine) { hShow('vallee', "Vallée VR demande une connexion internet : l'ascenseur reste dans le quartier.", [], 'Ascenseur'); valMsgT = performance.now() + 5000; return; }
   valleeT = performance.now() + 1300;
   setTimeout(() => { try { const s = renderer.xr.getSession(); if (s) s.end(); } catch (e) {} location.href = 'https://test77000-cpu.github.io/vallee-vr/?depuis=quartier'; }, 1300);
 }
@@ -2000,12 +2012,12 @@ const hCanvas = document.createElement('canvas'); hCanvas.width = 640; hCanvas.h
 const hTex = new THREE.CanvasTexture(hCanvas); hTex.colorSpace = THREE.SRGBColorSpace;
 const hPanel = new THREE.Mesh(new THREE.PlaneGeometry(.4, .125), uiMat({ map: hTex })); hPanel.renderOrder = 10; hUI.add(hPanel);
 const hCache = new Map(); let hBtns = [], hHover = null, hKey = '', hFirst = true;
-function hShow(key, text, list) {
+function hShow(key, text, list, title = 'Hélicoptère') {
   if (hKey === key && hUI.visible) return;
   hKey = key; hUI.visible = true; hFirst = true;
   const g = hCanvas.getContext('2d'), W = 640, Hh = 200;
   g.clearRect(0, 0, W, Hh); g.fillStyle = 'rgba(14,20,28,.9)'; g.beginPath(); g.roundRect(4, 4, W - 8, Hh - 8, 34); g.fill();
-  g.fillStyle = '#f2b33d'; g.font = 'bold 30px system-ui,sans-serif'; g.textAlign = 'left'; g.fillText('Hélicoptère', 34, 52);
+  g.fillStyle = '#f2b33d'; g.font = 'bold 30px system-ui,sans-serif'; g.textAlign = 'left'; g.fillText(title, 34, 52);
   g.fillStyle = '#fff'; g.font = '34px system-ui,sans-serif';
   let line = '', y = 100; for (const w of text.split(' ')) { if (g.measureText(line + w).width > W - 68) { g.fillText(line, 34, y); line = ''; y += 44; } line += w + ' '; } g.fillText(line, 34, y);
   hTex.needsUpdate = true;
@@ -2052,6 +2064,7 @@ function updateHeli(headMatrix, dt) {
     if (heli.cool && hd > 3.2) heli.cool = false;
     if (!heli.cool && hd < 2.6 && Math.abs(heli.y - elev) < .6 && !fall) hShow('monter', "Voulez-vous piloter l'hélicoptère ?", [['Piloter', heliBoard], ['Non merci', () => { hHide(); heli.cool = true; }]]);
     else if (hKey === 'monter' && (hd > 3.2 || heli.cool)) hHide();
+    else if (hKey === 'vallee' && performance.now() > valMsgT) hHide();
   } else {
     heli.rot = Math.min(1, heli.rot + dt * .5);
     if (heli.st === 'takeoff') {
@@ -2290,6 +2303,21 @@ async function startXR() {
   }
 }
 $('#go').addEventListener('click', startXR);
+// --- hors connexion (service worker) et partage par WhatsApp
+const GAME_URL = 'https://test77000-cpu.github.io/urbain-vr/';
+const offMsg = t => { const o = $('#offline'); if (o) o.textContent = t; };
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready)
+    .then(() => offMsg('✓ Jeu enregistré sur ce téléphone : il marche maintenant sans connexion.'))
+    .catch(() => offMsg('Le jeu n\'a pas pu être enregistré pour le hors connexion (rechargez la page avec internet).'));
+} else offMsg('Hors connexion disponible une fois le jeu ouvert depuis son adresse internet (https).');
+$('#wa').addEventListener('click', () => {
+  const txt = 'Quartier VR : un jeu de réalité virtuelle à jouer avec le téléphone dans un casque. Ouvre ce lien une fois avec internet, ensuite il marche hors connexion : ' + GAME_URL;
+  location.href = 'https://wa.me/?text=' + encodeURIComponent(txt);
+});
+let instEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; $('#inst').hidden = false; });
+$('#inst').addEventListener('click', async () => { if (!instEvt) return; instEvt.prompt(); await instEvt.userChoice.catch(() => {}); instEvt = null; $('#inst').hidden = true; });
 function xrFrame(frame, dt) {
   const xrRT = renderer.getRenderTarget();
   if (!xrRT) return;
