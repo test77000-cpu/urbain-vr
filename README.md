@@ -35,6 +35,13 @@ assombris, lumière qui rebondit) : voir [`blender/`](blender/README.md).
 - Réglages du casque (écart des yeux, angle de vue, lentilles, hauteur des yeux) dans le menu.
 - « Aperçu à l'écran » : visite au clavier/souris ou au doigt, sans casque.
 
+## À voir et à faire
+
+- **Boulangerie** (au coin de l'avenue, à l'ouest du carrefour) : on entre par la vitrine sur l'avenue et on ressort par la porte de service, dans la ruelle du Four.
+- **Balcons** sur les façades des rues et de la place, avec des habitants accoudés qui vous font signe.
+- **Conduire une voiture** : regardez de près une voiture arrêtée (ou garée), une bulle propose de la conduire. Elle va là où vous regardez ; un toucher : démarrer / s'arrêter ; regard vers l'arrière : marche arrière. À l'arrêt, un toucher : descendre (la voiture reste garée).
+- **Météo et heure** (menu, ou panneau du casque en regardant vers le bas) : soleil, pluie ou neige ; clarté du plein jour à la nuit. La nuit, les lampadaires (rues, place des Muses, quelques ruelles) et des fenêtres s'allument.
+
 ## ⚠️ Sécurité
 
 Dans le casque, on ne voit plus le monde réel. Utiliser un espace plat, totalement dégagé,

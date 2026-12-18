@@ -12,8 +12,8 @@ en temps réel.
 ```bash
 pip install bpy            # Blender en module Python (ou utiliser blender -b -P ... -- arguments)
 node exporter.js ../index.html near.glb
-python bake_lumiere.py near.glb ../ville_v9.glb ../ville_lumiere_v9.jpg 4096 128
-# puis passer BAKE à 'v9' dans index.html et supprimer les anciens fichiers
+python bake_lumiere.py near.glb ../ville_v10.glb ../ville_lumiere_v10.jpg 4096 128
+# puis passer BAKE à 'v10' dans index.html et supprimer les anciens fichiers
 ```
 
 Le baking final (4096 px, 128 échantillons) prend environ 20 minutes sur 4 cœurs ; l'image est filtrée
