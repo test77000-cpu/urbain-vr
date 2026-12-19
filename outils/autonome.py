@@ -24,7 +24,8 @@ s = re.sub(r'<script type="importmap">.*?</script>', lambda m: '<script type="im
 for f in ('archivo-latin', 'archivo-latin-ext'):
     s = s.replace(f"url(lib/fonts/{f}.woff2)", f"url(data:font/woff2;base64,{b64('lib/fonts/' + f + '.woff2')})")
 s = re.sub(r'<link rel="(manifest|icon|apple-touch-icon)"[^>]*>\n', '', s)
-files = {f'ville_{BAKE}.glb': 'model/gltf-binary', f'ville_lumiere_{BAKE}.jpg': 'image/jpeg', HELI: 'model/gltf-binary', HANDS: 'model/gltf-binary'}
+EXTRA = re.findall(r"loadAsync\('((?:personnages|habitacle|arbres)_v\d+\.glb)'\)", s)
+files = {f'ville_{BAKE}.glb': 'model/gltf-binary', f'ville_lumiere_{BAKE}.jpg': 'image/jpeg', HELI: 'model/gltf-binary', HANDS: 'model/gltf-binary', **{n: 'model/gltf-binary' for n in EXTRA}}
 blobs = '<script>window.__F={};' + ''.join(
     f"window.__F[{json.dumps(n)}]=URL.createObjectURL(new Blob([Uint8Array.from(atob(document.getElementById({json.dumps('f-' + n)}).textContent),c=>c.charCodeAt(0))],{{type:{json.dumps(t)}}}));"
     for n, t in files.items()) + '</script>\n'
@@ -35,6 +36,7 @@ s = s.replace("loadAsync(`ville_${BAKE}.glb`)", "loadAsync(" + F("`ville_${BAKE}
 s = s.replace("loadAsync(`ville_lumiere_${BAKE}.jpg`)", "loadAsync(" + F("`ville_lumiere_${BAKE}.jpg`") + ")")
 s = s.replace("new GLTFLoader().load(HANDS_GLB,", "new GLTFLoader().load(" + F("HANDS_GLB") + ",")
 s = s.replace(f"new GLTFLoader().load('{HELI}',", "new GLTFLoader().load(" + F(f"'{HELI}'") + ",")
+for n in EXTRA: s = s.replace(f"loadAsync('{n}')", "loadAsync(" + F(f"'{n}'") + ")")
 s = s.replace('<p class="small" id="ver">Version', '<p class="small" id="ver">Fichier autonome · Version')
 out = os.path.join(R, 'quartier-vr-autonome.html'); open(out, 'w').write(s)
 print(out, round(len(s) / 1e6, 1), 'Mo')

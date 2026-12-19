@@ -12,8 +12,8 @@ en temps réel.
 ```bash
 pip install bpy            # Blender en module Python (ou utiliser blender -b -P ... -- arguments)
 node exporter.js ../index.html near.glb
-python bake_lumiere.py near.glb ../ville_v10.glb ../ville_lumiere_v10.jpg 4096 128
-# puis passer BAKE à 'v10' dans index.html et supprimer les anciens fichiers
+python bake_lumiere.py near.glb ../ville_v11.glb ../ville_lumiere_v11.jpg 4096 128
+# puis passer BAKE à 'v11' dans index.html et supprimer les anciens fichiers
 ```
 
 Le baking final (4096 px, 128 échantillons) prend environ 20 minutes sur 4 cœurs ; l'image est filtrée
@@ -42,3 +42,19 @@ Après une modification, changez le numéro dans le nom du fichier (et `HANDS_GL
 python helico.py ../helico_v3.glb
 ```
 Modélisation (cabine en œuf, verrière, poutre, dérive, patins, rotors), dépliage UV et précalcul couleur × occlusion ambiante (Cycles) en une texture par pièce : carlingue, rotor, rotor_queue ; la verrière reste transparente.
+
+## Habitants, habitacle des voitures, platanes
+
+- `personnages.py` → `personnages_v1.glb` : corps d'homme et de femme, tête (nez, oreilles, yeux, bouche, sourcils), quatre coiffures, jupe, manches longues ou courtes, mains, jambes et chaussures.
+  Chaque pièce est sculptée à partir de volumes simples fondus ensemble (remaillage en voxels), lissée puis allégée.
+  Les pièces sont nommées `piece__teinte` : la page colore chaque teinte (peau, haut, bas, cheveux, chaussures…) pour chaque passant.
+- `habitacle.py` → `habitacle_v1.glb` : intérieur de la citadine et de la berline (tableau de bord et compteurs, console, sièges, banquette, contre-portes, ciel de toit, montants, rétroviseur) et volant à part, qui tourne quand on braque.
+  Il n'est affiché que dans la voiture que l'on conduit ; la carrosserie de cette voiture est découpée autour de l'habitacle par des plans de coupe.
+- `arbres.py` → `arbres_v1.glb` : trois platanes (tronc et branches par modificateur « Skin », écorce tachetée et feuillage en touffes de feuilles découpées, textures générées par le script).
+  Dans la ville précalculée, chaque arbre garde une silhouette invisible (matériau `ombre_seule`) qui projette son ombre pendant le baking sans être exportée.
+
+```
+python personnages.py ../personnages_v1.glb
+python habitacle.py ../habitacle_v1.glb
+python arbres.py ../arbres_v1.glb
+```

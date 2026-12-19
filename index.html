@@ -82,7 +82,7 @@ li{margin:4px 0}
     <p class="small">Votre contact reçoit le lien : il l'ouvre une fois avec internet (le jeu s'enregistre sur son téléphone), puis il peut jouer sans connexion.</p>
     <button id="inst" hidden>Installer sur l'écran d'accueil</button>
   </details>
-  <p class="small" id="ver">Version 51 · boulangerie, balcons, voiture, météo et nuit</p>
+  <p class="small" id="ver">Version 52 · habitants, habitacle et platanes modélisés dans Blender</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -135,6 +135,7 @@ $('#reset').addEventListener('click', () => { S = { ...DEF }; saveSet(); drawSet
 /* ---------- Rendu ---------- */
 const canvas = $('#c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.localClippingEnabled = true;   // carrosserie ouverte de la voiture que l'on conduit
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight, false);
 const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -407,17 +408,21 @@ const grateT = tex(256, 256, g => {
 }, false);
 const grateM = tmat(grateT, { polygonOffset: true, polygonOffsetFactor: -3 });
 const trunkG = new THREE.CylinderGeometry(.1, .17, 1, 10), flareG = new THREE.CylinderGeometry(.18, .27, .3, 10), branchG = new THREE.CylinderGeometry(.04, .08, 1, 7);
+// platanes modélisés dans Blender (arbres_v1.glb), ajoutés au chargement ; ici, une silhouette invisible
+// (matériau « ombre_seule ») qui ne sert qu'à projeter l'ombre des arbres dans l'éclairage précalculé
+const shadowM = lam(0x000000); shadowM.name = 'ombre_seule'; shadowM.visible = false;
+const TREES = [];
 function tree(x, z, s = .9 + rnd() * .25) {
-  const B = L(x, 0, z, 0, rnd() * 6, 0, s, s, s);
-  part(trunkG, barkM, B, L(0, 1.4, 0, 0, 0, 0, 1, 2.8, 1)); part(flareG, barkM, B, L(0, .15, 0));
+  const ry = rnd() * 6, B = L(x, 0, z, 0, ry, 0, s, s, s); TREES.push({ x, z, s, ry });
+  part(trunkG, shadowM, B, L(0, 1.4, 0, 0, 0, 0, 1, 2.8, 1)); part(flareG, shadowM, B, L(0, .15, 0));
   for (let i = 0; i < 4; i++) {
     const a = i * 1.57 + rnd() * .6, tilt = .55 + rnd() * .3, len = 1.1 + rnd() * .4, dx = Math.sin(tilt) * Math.cos(a), dy = Math.cos(tilt), dz = -Math.sin(tilt) * Math.sin(a);
-    part(branchG, barkM, B, M4().makeTranslation(dx * len / 2, 2.4 + dy * len / 2, dz * len / 2).multiply(M4().makeRotationY(a)).multiply(M4().makeRotationZ(-tilt)).multiply(M4().makeScale(1, len, 1)));
+    part(branchG, shadowM, B, M4().makeTranslation(dx * len / 2, 2.4 + dy * len / 2, dz * len / 2).multiply(M4().makeRotationY(a)).multiply(M4().makeRotationZ(-tilt)).multiply(M4().makeScale(1, len, 1)));
   }
-  part(blobs[0], pick(leafMs), B, L(0, 4.25, 0, 0, rnd() * 6, 0, 1.0, 1.0, 1.0));
+  pick(leafMs); part(blobs[0], shadowM, B, L(0, 4.25, 0, 0, rnd() * 6, 0, 1.0, 1.0, 1.0));
   for (let i = 0; i < 6; i++) {
     const a = i * 1.05 + rnd() * .4, r = .7 + rnd() * .25, sc = .7 + rnd() * .35;
-    part(pick(blobs), pick(leafMs), B, L(Math.cos(a) * r, 3.45 + rnd() * .5, Math.sin(a) * r, 0, rnd() * 6, 0, sc, sc, sc));
+    const bl = pick(blobs); pick(leafMs); part(bl, shadowM, B, L(Math.cos(a) * r, 3.45 + rnd() * .5, Math.sin(a) * r, 0, rnd() * 6, 0, sc, sc, sc));
   }
   { const g = flat(x - .6, x + .6, z - .6, z + .6, .015, 1.2), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) - (x - .6) / 1.2, u.getY(i) + (z + .6) / 1.2); add(g, grateM); }
   solid(x - .2, x + .2, z - .2, z + .2, 5.6);
@@ -1062,9 +1067,9 @@ const nearGroup = new THREE.Group(); world.add(nearGroup);
 for (const [P, grp] of [[parts, world], [nearParts, nearGroup]]) for (const [mat, list] of P) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.matrixAutoUpdate = false; grp.add(m); }
 parts.clear(); nearParts.clear();
 // Éclairage précalculé dans Blender (ombres, occlusion, rebonds) : ville_<BAKE>.glb + ville_lumiere_<BAKE>.jpg à côté de la page.
-const BAKE = 'v10'; // à changer à chaque nouveau baking (fichiers ville_<BAKE>.glb / ville_lumiere_<BAKE>.jpg)
+const BAKE = 'v11'; // à changer à chaque nouveau baking (fichiers ville_<BAKE>.glb / ville_lumiere_<BAKE>.jpg)
 const LM_K = 2; // la texture d'éclairage est stockée à 1/LM_K pour ne pas saturer
-const nearMats = new Map(nearGroup.children.map(m => [m.material.name, m.material]));
+const nearMats = new Map(nearGroup.children.filter(m => m.material !== shadowM).map(m => [m.material.name, m.material]));
 let baked = false;
 Promise.all([new GLTFLoader().loadAsync(`ville_${BAKE}.glb`), new THREE.TextureLoader().loadAsync(`ville_lumiere_${BAKE}.jpg`)]).then(([gl, lm]) => {
   lm.flipY = false; lm.colorSpace = THREE.SRGBColorSpace; lm.channel = 1; lm.anisotropy = maxAniso;
@@ -1156,7 +1161,7 @@ function makeCar(color, type) {
   for (const dx of [t.pillar - .25, t.pillar + .55]) sp(UB, 0x9aa1a8, L(dx, .9, 0, 0, 0, 0, .14, .03, t.W + .02));
   const g = new THREE.Group();
   g.add(new THREE.Mesh(mergeGeometries(S0), carShiny), new THREE.Mesh(mergeGeometries(M0), carMatte), blob(t.L + .7, t.W + .8));
-  return Object.assign(g, { hl, hw });
+  return Object.assign(g, { hl, hw, type });
 }
 // voies : on roule à droite ; u = abscisse dans le sens de marche (0 = centre du carrefour)
 const LANES = [
@@ -1230,7 +1235,7 @@ function makePerson(kind = 'walk') {
     vtx(new THREE.SphereGeometry(.105, 14, 10), skin, L(0, 1.65, .005, 0, 0, 0, .95, 1.12, 1)),
     vtx(new THREE.SphereGeometry(.112, 14, 8, 0, Math.PI * 2, 0, Math.PI * .55), hair, L(0, 1.67, -.008, -.25, 0, 0, 1, 1.05, 1.02)),
   ];
-  if (rnd() < .35) B.push(vtx(capsG(.07, .12), hair, L(0, 1.58, -.11, .3, 0, 0, 1, 1, .6))); // cheveux longs
+  const longH = rnd() < .35; if (longH) B.push(vtx(capsG(.07, .12), hair, L(0, 1.58, -.11, .3, 0, 0, 1, 1, .6))); // cheveux longs
   if (skirt) B.push(vtx(new THREE.CylinderGeometry(.15, .26, .42, 14, 1), bot, L(0, .72, 0)));
   const root = new THREE.Group(), body = new THREE.Mesh(mergeGeometries(B), pedMat);
   const limb = (geos, px, py) => { const pv = new THREE.Group(); pv.position.set(px, py, 0); pv.add(new THREE.Mesh(mergeGeometries(geos), pedMat)); root.add(pv); return pv; };
@@ -1240,8 +1245,54 @@ function makePerson(kind = 'walk') {
   root.add(body, blob(.7, .7));
   const P = { root, legs: [leg(-1), leg(1)], arms: [arm(-1), arm(1)], body, ph: rnd() * 6, v: 0, off: 0, k: h / 1.75 };
   root.scale.setScalar(P.k);
+  P.look = { skin, top, bot, hair, shoe, skirt, longH }; people.push(P); if (persParts) dressPerson(P);
   return P;
 }
+// --- platanes (arbres_v1.glb) : tronc à écorce tachetée, feuillage en touffes de feuilles découpées
+new GLTFLoader().loadAsync('arbres_v1.glb').then(gl => {
+  const mc = new Map(), V = [];
+  gl.scene.traverse(o => {
+    if (!o.isMesh) return;
+    const m = o.material, leaf = !!(m.alphaMap || m.transparent || m.alphaTest || /feuil/.test(m.name));
+    if (!mc.has(m)) mc.set(m, new THREE.MeshLambertMaterial({ map: m.map, alphaTest: leaf ? .5 : 0, side: leaf ? THREE.DoubleSide : THREE.FrontSide, color: leaf ? 0xffffff : 0xf2f2f2 }));
+    o.material = mc.get(m);
+    if (leaf) {   // normales tournées vers l'extérieur de la couronne : un feuillage éclairé comme un volume
+      const g = o.geometry; g.computeBoundingBox(); const c = g.boundingBox.getCenter(new V3()), p = g.attributes.position, n = g.attributes.normal, v = new V3();
+      c.y -= (g.boundingBox.max.y - g.boundingBox.min.y) * .25;
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).sub(c).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
+      n.needsUpdate = true;
+    }
+  });
+  for (const o of gl.scene.children) if (/^platane_\d$/.test(o.name)) V.push(o);
+  TREES.forEach((t, i) => { const o = V[i % V.length].clone(); o.position.set(t.x, 0, t.z); o.rotation.y = t.ry; o.scale.multiplyScalar(t.s); world.add(o); });
+}).catch(e => console.info('Arbres non chargés :', e.message));
+// --- habitants modélisés dans Blender (personnages_v1.glb : visage, mains, coiffures, chaussures) : remplacent les silhouettes simples dès le chargement
+const people = []; let persParts = null, lSeed = 515;
+const lrnd = () => { lSeed = lSeed + 0x6D2B79F5 | 0; let t = Math.imul(lSeed ^ lSeed >>> 15, 1 | lSeed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const IRIS = ['#3b2a1a', '#4a6a8a', '#5a6b3a', '#2a1a10', '#6b4a2b'];
+function persGeo(names, col) {
+  const G = names.map(n => { const [g, slot] = persParts[n], c = new THREE.Color(col[slot]), k = g.clone(), a = new Float32Array(k.attributes.position.count * 3);
+    for (let i = 0; i < a.length; i += 3) { a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; }
+    k.setAttribute('color', new THREE.BufferAttribute(a, 3)); return k; });
+  const m = mergeGeometries(G); G.forEach(g => g.dispose()); return m;
+}
+function dressPerson(P) {
+  const o = P.look, f = o.fem ?? (o.skirt || o.longH || lrnd() < .3);
+  const hairS = o.longH ? 'cheveux_long' : f ? (lrnd() < .5 ? 'chignon' : 'cheveux_court') : (lrnd() < .5 ? 'cheveux_ras' : 'cheveux_court');
+  const short = lrnd() < .4, col = { peau: o.skin, haut: o.top, bas: o.bot, cheveux: o.hair, chaussure: o.shoe, blanc: '#f2efe8', iris: IRIS[Math.floor(lrnd() * IRIS.length)],
+    levres: '#' + new THREE.Color(o.skin).lerp(new THREE.Color('#9a4a44'), .4).getHexString() };
+  const body = [f ? 'torse_f' : 'torse_h', f ? 'bassin_f' : 'bassin_h', 'tete', 'yeux', 'iris', 'sourcils', 'levres', hairS]; if (o.skirt) body.push('jupe');
+  const arm = short ? ['manche_courte', 'avant_bras', 'main'] : ['manche_longue', 'main'], leg = [o.skirt ? 'jambe_nue' : 'jambe_pantalon', 'chaussure'];
+  P.body.geometry.dispose(); P.body.geometry = persGeo(body, col);
+  for (const A of P.arms) { const m = A.children[0]; m.geometry.dispose(); m.geometry = persGeo(arm, col); }
+  for (const Lg of P.legs) { const m = Lg.children[0]; m.geometry.dispose(); m.geometry = persGeo(leg, col); }
+}
+new GLTFLoader().loadAsync('personnages_v1.glb').then(gl => {
+  const P = {}; gl.scene.updateMatrixWorld(true);
+  gl.scene.traverse(o => { if (o.isMesh) { const [n, slot] = o.name.split('__'), g = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); P[n] = [g, slot]; } });
+  persParts = P; for (const p of people) dressPerson(p);
+}).catch(e => console.info('Personnages non chargés :', e.message));
 // itinéraires : trottoirs, passages piétons, ruelles, et un client qui entre à l'épicerie ([x, z, pause en s])
 const crossNS = (c, s) => Math.abs(c) > 3.6 ? [[c, -45 * s], [c, -4 * s], [Math.sign(c) * 2.9, -3.3 * s], [Math.sign(c) * 2.9, 3.3 * s], [c, 4 * s], [c, 45 * s]] : [[c, -45 * s], [c, 45 * s]];
 const crossEW = (c, s) => crossNS(c, s).map(([a, b]) => [b, a]);
@@ -1269,7 +1320,7 @@ ROUTES.forEach((r, i) => {
   }
 });
 // la caissière derrière le comptoir
-const cashier = makePerson(); cashier.root.position.set(11.45, 0, -7.0); cashier.root.rotation.y = -Math.PI / 2; world.add(cashier.root);
+const cashier = makePerson(); cashier.look.fem = true; cashier.look.longH = true; cashier.root.position.set(11.45, 0, -7.0); cashier.root.rotation.y = -Math.PI / 2; world.add(cashier.root);
 cashier.arms[0].rotation.x = -.5; cashier.arms[1].rotation.x = -.35; solid(11.25, 11.7, -7.25, -6.75, 1.8);
 // articles qu'on peut demander : où elle va les chercher (trajet depuis la caisse), de quel côté elle se tourne pour les prendre
 const HOME = [11.45, -7.0];
@@ -2445,7 +2496,15 @@ const wheel = new THREE.Group();
   const sp = new THREE.Mesh(new THREE.BoxGeometry(.02, .3, .03), tm); wheel.add(sp); const col = new THREE.Mesh(new THREE.CylinderGeometry(.025, .03, .45, 8), tm); col.rotation.z = Math.PI / 2; col.position.x = .22; wheel.add(col); }
 wheel.rotation.z = .35;
 const carFwd = yaw => [Math.cos(yaw), -Math.sin(yaw)];
-const seatOf = c => { const [fx, fz] = carFwd(c.rotation.y), lx = fz, lz = -fx; return [c.position.x - fx * .2 + lx * (c.hw - .42), c.position.z - fz * .2 + lz * (c.hw - .42)]; };   // place du conducteur (à gauche)
+// habitacle (tableau de bord, sièges, contre-portes, ciel de toit) et volant modélisés dans Blender : habitacle_v1.glb
+let HAB = null, wheelSpin = null; const wheelG = new THREE.Group(); wheelG.rotation.z = -.45;
+new GLTFLoader().loadAsync('habitacle_v1.glb').then(gl => {
+  const mc = new Map(), H = {};
+  gl.scene.traverse(o => { if (o.isMesh) { const m = o.material; if (!mc.has(m)) mc.set(m, new THREE.MeshLambertMaterial({ color: m.color, emissive: m.emissive, emissiveIntensity: m.emissive && m.emissive.getHex() ? 1 : 0 })); o.material = mc.get(m); } });
+  for (const o of gl.scene.children) H[o.name] = o;
+  wheelSpin = H.volant; wheelG.add(wheelSpin); HAB = H;
+}).catch(e => console.info('Habitacle non chargé :', e.message));
+const seatOf = c => { const [fx, fz] = carFwd(c.rotation.y), lx = fz, lz = -fx; return [c.position.x - fx * .3 + lx * (c.hw - .42), c.position.z - fz * .3 + lz * (c.hw - .42)]; };   // place du conducteur (à gauche)
 const carBox = c => { const [fx, fz] = carFwd(c.rotation.y), ex = Math.abs(fx) * c.hl + Math.abs(fz) * c.hw, ez = Math.abs(fz) * c.hl + Math.abs(fx) * c.hw; return { x0: c.position.x - ex, x1: c.position.x + ex, z0: c.position.z - ez, z1: c.position.z + ez, y1: 1.45, car: c }; };
 function carHits(c, x, z, yaw) {
   const [fx, fz] = carFwd(yaw), r = c.hw + .02;
@@ -2472,7 +2531,14 @@ function carBoard(c) {
   if (!myCars.includes(c)) myCars.push(c);
   drv.car = c; drv.riding = true; drv.go = false; drv.v = 0; drv.yaw = c.rotation.y; drv.moved = false; walkOn = false;
   const [sx, sz] = seatOf(c); shiftMap(sx - headMap.x, sz - headMap.z); setElev(1.25 - S.eye);
-  wheel.position.set(.3, 1.0, -(c.hw - .42)); wheel.scale.setScalar(.85); c.add(wheel);
+  if (HAB) {   // habitacle modélisé dans Blender
+    const x0 = CAR_TYPES[c.type].cab[0][0]; drv.hab = HAB['habitacle_' + c.type].clone(); c.add(drv.hab);
+    wheelG.position.set(Math.min(x0 - .5, .2), .98, -(c.hw - .42)); c.add(wheelG); drv.steer = 0;
+    // on ne voit pas le dessus de la caisse depuis l'intérieur : la carrosserie est découpée autour de l'habitacle (plans de coupe)
+    const cab = CAR_TYPES[c.type].cab, zb = CAR_TYPES[c.type].W / 2 - .07, sh = c.children[0];
+    drv.clipLocal = [[1, 0, 0, -(x0 - .01)], [-1, 0, 0, cab[3][0] + .06], [0, 1, 0, -1.37], [0, -1, 0, .38], [0, 0, 1, -zb], [0, 0, -1, -zb]].map(([a, b, d, e]) => new THREE.Plane(new V3(a, b, d), e));
+    drv.clip = drv.clipLocal.map(p => p.clone()); drv.mat0 = sh.material; sh.material = sh.material.clone(); sh.material.clippingPlanes = drv.clip; sh.material.clipIntersection = true; carClip();
+  } else { wheel.position.set(.3, 1.0, -(c.hw - .42)); wheel.scale.setScalar(.85); c.add(wheel); }
   carSound(true); blip(true);
   drv.hintT = performance.now() + 6000; hShow('aideAuto', "Regardez où aller. Touchez l'écran pour démarrer ou vous arrêter.", [], 'Voiture');
 }
@@ -2485,11 +2551,13 @@ function carLeave() {
     if (Math.abs(x) < 70 && Math.abs(z) < 70 && !solids.concat(dynSolids).some(s => s.car !== c && s.y1 > .3 && x > s.x0 - .3 && x < s.x1 + .3 && z > s.z0 - .3 && z < s.z1 + .3)) { spot = { x, z }; break; }
   }
   if (!spot) { hShow('autoPlace', "Pas de place pour descendre ici : avancez un peu.", [['Repartir', () => { hHide(); drv.go = true; blip(true); }]], 'Voiture'); return; }
-  hHide(); c.remove(wheel); drv.riding = false; drv.go = false; drv.v = 0; drv.cool = c; drv.car = null; carSound(false); blip(false);
+  hHide(); c.remove(wheel, wheelG); if (drv.hab) c.remove(drv.hab); drv.hab = null; carUnclip(c); drv.riding = false; drv.go = false; drv.v = 0; drv.cool = c; drv.car = null; carSound(false); blip(false);
   shiftMap(spot.x - headMap.x, spot.z - headMap.z);
   setElev(0);
 }
-function carReset() { if (drv.riding) { drv.car.remove(wheel); carSound(false); } drv.riding = false; drv.car = null; drv.go = false; drv.v = 0; if (['auto', 'autoDesc', 'aideAuto', 'autoPlace'].includes(hKey)) hHide(); }
+function carClip() { const c = drv.car; if (!c || !drv.clip) return; c.updateWorldMatrix(true, false); drv.clip.forEach((p, i) => p.copy(drv.clipLocal[i]).applyMatrix4(c.matrixWorld)); }
+function carUnclip(c) { if (drv.mat0) { const sh = c.children[0]; sh.material.dispose(); sh.material = drv.mat0; } drv.mat0 = drv.clip = null; }
+function carReset() { if (drv.riding) { drv.car.remove(wheel, wheelG); if (drv.hab) drv.car.remove(drv.hab); drv.hab = null; carUnclip(drv.car); carSound(false); } drv.riding = false; drv.car = null; drv.go = false; drv.v = 0; if (['auto', 'autoDesc', 'aideAuto', 'autoPlace'].includes(hKey)) hHide(); }
 const _dg = new V3(), _dq = new THREE.Quaternion();
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 function updateDrive(headMatrix, dt) {
@@ -2521,12 +2589,13 @@ function updateDrive(headMatrix, dt) {
   const target = drv.go ? (rev ? -2.5 : 7 * (1 - Math.min(.6, Math.abs(diff) / 2.2 * .6))) : 0;
   drv.v += Math.max(-6 * dt, Math.min((Math.abs(target) > Math.abs(drv.v) ? 2.5 : 6) * dt, target - drv.v));
   const want = rev ? wrapA(gyaw + Math.PI - drv.yaw) : diff, rate = drv.go ? Math.min(1.1, .3 + Math.abs(drv.v) * .25) : 0;
-  const nyaw = drv.yaw + Math.max(-rate, Math.min(rate, want * 1.6)) * dt;
+  const turn = Math.max(-rate, Math.min(rate, want * 1.6)), nyaw = drv.yaw + turn * dt;
+  if (wheelSpin) { drv.steer += (Math.max(-1, Math.min(1, want * 1.6)) * (drv.go ? 2.2 : 0) - drv.steer) * Math.min(1, dt * 5); wheelSpin.rotation.x = -drv.steer; }
   const [fx, fz] = carFwd(nyaw), nx = c.position.x + fx * drv.v * dt, nz = c.position.z + fz * drv.v * dt;
   const [sx0, sz0] = seatOf(c);
   if (carHits(c, nx, nz, nyaw)) { if (Math.abs(drv.v) > 1.5) thud(); drv.v = 0; }
   else { c.position.set(nx, 0, nz); drv.yaw = nyaw; c.rotation.y = nyaw; if (Math.abs(drv.v) > .5) drv.moved = true; }
-  const [sx1, sz1] = seatOf(c); shiftMap(sx1 - sx0, sz1 - sz0);
+  const [sx1, sz1] = seatOf(c); shiftMap(sx1 - sx0, sz1 - sz0); carClip();
   if (drv.snd) { drv.snd.o.frequency.setTargetAtTime(38 + Math.abs(drv.v) * 9, actx.currentTime, .2); drv.snd.g.gain.setTargetAtTime(.04 + Math.abs(drv.v) * .008, actx.currentTime, .2); }
   // à l'arrêt : proposer de descendre
   if (!drv.go && Math.abs(drv.v) < .2 && drv.moved && hKey !== 'autoDesc' && hKey !== 'autoPlace')
@@ -2548,7 +2617,7 @@ const balconyFolk = [];
 }
 const baker = makePerson(); baker.root.position.set(-6.9, 0, 6.88); baker.root.rotation.y = Math.PI; world.add(baker.root);
 { const hat = new THREE.Mesh(new THREE.CylinderGeometry(.13, .11, .2, 14), new THREE.MeshLambertMaterial({ color: 0xffffff })); hat.position.set(0, 1.8, -.01); baker.root.add(hat);
-  const apron = new THREE.Mesh(new THREE.BoxGeometry(.3, .55, .02), new THREE.MeshLambertMaterial({ color: 0xf4f1ea })); apron.position.set(0, 1.0, .1); baker.root.add(apron); }
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(.3, .55, .02), new THREE.MeshLambertMaterial({ color: 0xf4f1ea })); apron.position.set(0, 1.0, .125); baker.root.add(apron); }
 solid(-7.15, -6.65, 6.7, 7.1, 1.8);
 function updateFolk(dt) {
   const t = performance.now() / 1000;
@@ -2824,11 +2893,11 @@ async function exportNear() {
   const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
   const grp = new THREE.Group();
   for (const m of nearGroup.children) {
-    const s0 = m.material, see = s0.transparent && (s0.map || s0.opacity < .5);
+    const s0 = m.material, see = s0.transparent && (s0.map || s0.opacity < .5), sh = s0 === shadowM;
     grp.add(new THREE.Mesh(m.geometry, new THREE.MeshStandardMaterial({
       name: s0.name, color: s0.color.clone().multiply(avgCol(s0.map)), roughness: 1, metalness: 0, side: s0.side,
       emissive: s0.emissive ? s0.emissive.clone().multiplyScalar(s0.emissiveIntensity) : 0x000000,
-      transparent: see, opacity: see ? .05 : 1,
+      transparent: see || sh, opacity: sh ? .45 : see ? .05 : 1,
     })));
   }
   const buf = await new GLTFExporter().parseAsync(grp, { binary: true });

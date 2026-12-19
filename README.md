@@ -42,6 +42,8 @@ assombris, lumière qui rebondit) : voir [`blender/`](blender/README.md).
 - **Conduire une voiture** : regardez de près une voiture arrêtée (ou garée), une bulle propose de la conduire. Elle va là où vous regardez ; un toucher : démarrer / s'arrêter ; regard vers l'arrière : marche arrière. À l'arrêt, un toucher : descendre (la voiture reste garée).
 - **Météo et heure** (menu, ou panneau du casque en regardant vers le bas) : soleil, pluie ou neige ; clarté du plein jour à la nuit. La nuit, les lampadaires (rues, place des Muses, quelques ruelles) et des fenêtres s'allument.
 
+Les habitants (visage, mains, coiffures), l'intérieur des voitures et les platanes sont modélisés dans Blender : voir [`blender/`](blender/README.md).
+
 ## ⚠️ Sécurité
 
 Dans le casque, on ne voit plus le monde réel. Utiliser un espace plat, totalement dégagé,

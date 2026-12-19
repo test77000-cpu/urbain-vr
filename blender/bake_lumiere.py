@@ -19,9 +19,11 @@ OUT = SIZE // 2  # filtrage puis réduction de moitié : moins de bruit, texture
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src, merge_vertices=True)
-meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+# matériau « ombre_seule » : silhouettes des arbres (modélisés à part) qui projettent leur ombre, ni dépliées ni exportées
+ombres = [o for o in bpy.context.scene.objects if o.type == 'MESH' and any(m and m.name.startswith('ombre_seule') for m in o.data.materials)]
+meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH' and o not in ombres]
 for o in bpy.context.scene.objects:
-    o.select_set(o.type == 'MESH')
+    o.select_set(o in meshes)
 bpy.context.view_layer.objects.active = meshes[0]
 bpy.ops.object.join()
 ob = bpy.context.view_layer.objects.active
