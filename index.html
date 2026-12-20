@@ -91,7 +91,7 @@ li{margin:4px 0}
     <p class="small">Votre contact reçoit le lien : il l'ouvre une fois avec internet (le jeu s'enregistre sur son téléphone), puis il peut jouer sans connexion.</p>
     <button id="inst" hidden>Installer sur l'écran d'accueil</button>
   </details>
-  <p class="small" id="ver">Version 54 · personnages articulés et plus détaillés</p>
+  <p class="small" id="ver">Version 55 · voiture sans appuie-tête gênant</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -2526,9 +2526,9 @@ const wheel = new THREE.Group();
   const sp = new THREE.Mesh(new THREE.BoxGeometry(.02, .3, .03), tm); wheel.add(sp); const col = new THREE.Mesh(new THREE.CylinderGeometry(.025, .03, .45, 8), tm); col.rotation.z = Math.PI / 2; col.position.x = .22; wheel.add(col); }
 wheel.rotation.z = .35;
 const carFwd = yaw => [Math.cos(yaw), -Math.sin(yaw)];
-// habitacle (tableau de bord, sièges, contre-portes, ciel de toit) et volant modélisés dans Blender : habitacle_v1.glb
+// habitacle (tableau de bord, sièges, contre-portes, ciel de toit) et volant modélisés dans Blender : habitacle_v2.glb
 let HAB = null, wheelSpin = null; const wheelG = new THREE.Group(); wheelG.rotation.z = -.45;
-new GLTFLoader().loadAsync('habitacle_v1.glb').then(gl => {
+new GLTFLoader().loadAsync('habitacle_v2.glb').then(gl => {
   const mc = new Map(), H = {};
   gl.scene.traverse(o => { if (o.isMesh) { const m = o.material; if (!mc.has(m)) mc.set(m, new THREE.MeshLambertMaterial({ color: m.color, emissive: m.emissive, emissiveIntensity: m.emissive && m.emissive.getHex() ? 1 : 0 })); o.material = mc.get(m); } });
   for (const o of gl.scene.children) H[o.name] = o;

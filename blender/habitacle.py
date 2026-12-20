@@ -1,11 +1,11 @@
 # Habitacle des voitures (citadine et berline) : tableau de bord et compteurs, console, sièges, banquette,
 # contre-portes, ciel de toit, montants, rétroviseur ; volant à part (il tourne quand on braque).
-# Usage : python habitacle.py ../habitacle_v1.glb   (bpy en module ; Blender 4+/5)
+# Usage : python habitacle.py ../habitacle_v2.glb   (bpy en module ; Blender 4+/5)
 # Repère de la voiture dans three.js : avant vers +x, y en haut, conducteur à gauche (z négatif).
 import bpy, bmesh, math, sys
 from mathutils import Vector, Matrix
 
-OUT = sys.argv[-1] if sys.argv[-1].endswith('.glb') else '../habitacle_v1.glb'
+OUT = sys.argv[-1] if sys.argv[-1].endswith('.glb') else '../habitacle_v2.glb'
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scn = bpy.context.scene
 
@@ -88,7 +88,6 @@ for k, t in TYPES.items():
     def screen(bm): bm_box(bm, (x0 - .468, .86, .03), (.004, .055, .09), .004, rz(.15))
     def seats(bm):
         for z in (-.44, .44): seat(bm, -.3, z, .5, .62)
-        for z in (-.44, .44): bm_box(bm, (-.66, 1.22, z), (.05, .08, .13), .04, rz(-.2))     # appuie-tête
         seat(bm, c[2][0] + .15 if k == 'berline' else -1.12, 0, 2 * zc - .1, .52, .45)          # banquette
     def seats_c(bm):
         for z in (-.44, .44): seat_c(bm, -.3, z, .5, .62)
