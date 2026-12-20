@@ -91,7 +91,7 @@ li{margin:4px 0}
     <p class="small">Votre contact reçoit le lien : il l'ouvre une fois avec internet (le jeu s'enregistre sur son téléphone), puis il peut jouer sans connexion.</p>
     <button id="inst" hidden>Installer sur l'écran d'accueil</button>
   </details>
-  <p class="small" id="ver">Version 55 · voiture sans appuie-tête gênant</p>
+  <p class="small" id="ver">Version 56 · en voiture, regard vers l'avant sur le volant</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -2560,7 +2560,7 @@ function carBoard(c) {
   const i = cars.indexOf(c); if (i >= 0) { cars.splice(i, 1); if (lock.ids.delete(c.cid) && !lock.ids.size) lock.axis = null; }
   if (!myCars.includes(c)) myCars.push(c);
   drv.car = c; drv.riding = true; drv.go = false; drv.v = 0; drv.yaw = c.rotation.y; drv.moved = false; walkOn = false;
-  const [sx, sz] = seatOf(c); shiftMap(sx - headMap.x, sz - headMap.z); setElev(1.25 - S.eye);
+  const [sx, sz] = seatOf(c), [fx, fz] = carFwd(c.rotation.y); faceMap(sx, sz, Math.atan2(fx, fz)); setElev(1.25 - S.eye);   // assis, le regard vers l'avant, sur le volant
   if (HAB) {   // habitacle modélisé dans Blender
     const x0 = CAR_TYPES[c.type].cab[0][0]; drv.hab = HAB['habitacle_' + c.type].clone(); c.add(drv.hab);
     wheelG.position.set(Math.min(x0 - .5, .2), .98, -(c.hw - .42)); c.add(wheelG); drv.steer = 0;
@@ -2571,6 +2571,15 @@ function carBoard(c) {
   } else { wheel.position.set(.3, 1.0, -(c.hw - .42)); wheel.scale.setScalar(.85); c.add(wheel); }
   carSound(true); blip(true);
   drv.hintT = performance.now() + 6000; hShow('aideAuto', "Regardez où aller. Touchez l'écran pour démarrer ou vous arrêter.", [], 'Voiture');
+}
+// place votre tête en (x, z) du plan, le regard horizontal tourné vers la direction angD (le volant juste en dessous)
+function faceMap(x, z, angD) {
+  if (mode === 'xr') {
+    const e = headM.elements; world.rotation.y = Math.atan2(-e[8], -e[10]) - angD;
+    const th = world.rotation.y, c = Math.cos(th), s = Math.sin(th), h = _ut.setFromMatrixPosition(headM);
+    world.position.x = h.x - (c * x + s * z); world.position.z = h.z - (-s * x + c * z); world.updateMatrixWorld(true);
+  } else { ctl.pos.x = x; ctl.pos.z = z; ctl.yaw = angD - Math.PI; ctl.pitch = -.3; }
+  headMap.x = x; headMap.z = z;
 }
 function carLeave() {
   const c = drv.car; if (!c) return;
