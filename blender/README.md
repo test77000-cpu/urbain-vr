@@ -45,8 +45,11 @@ Modélisation (cabine en œuf, verrière, poutre, dérive, patins, rotors), dép
 
 ## Habitants, habitacle des voitures, platanes
 
-- `personnages.py` → `personnages_v1.glb` : corps d'homme et de femme, tête (nez, oreilles, yeux, bouche, sourcils), quatre coiffures, jupe, manches longues ou courtes, mains, jambes et chaussures.
-  Chaque pièce est sculptée à partir de volumes simples fondus ensemble (remaillage en voxels), lissée puis allégée.
+- `personnages.py` → `personnages_v2.glb` : corps d'homme (mince ou fort) et de femme, tête détaillée (paupières, nez, narines, oreilles, lèvres),
+  six coiffures, frange, barbe, moustache, lunettes ; t-shirt, veste ouverte sur une chemise, jupe ou robe, ceinture, sac en bandoulière ;
+  bras et jambes articulés (coude, genou), mains à quatre doigts et pouce, chaussures à semelle.
+  Chaque pièce est sculptée à partir de volumes simples fondus ensemble (remaillage en voxels, mèches par déplacement pour les cheveux), lissée puis allégée ;
+  l'ombre douce des creux (occlusion ambiante) est calculée par Cycles, pièce par pièce sur un mannequin habillé, et rangée dans les couleurs de sommets.
   Les pièces sont nommées `piece__teinte` : la page colore chaque teinte (peau, haut, bas, cheveux, chaussures…) pour chaque passant.
 - `habitacle.py` → `habitacle_v1.glb` : intérieur de la citadine et de la berline (tableau de bord et compteurs, console, sièges, banquette, contre-portes, ciel de toit, montants, rétroviseur) et volant à part, qui tourne quand on braque.
   Il n'est affiché que dans la voiture que l'on conduit ; la carrosserie de cette voiture est découpée autour de l'habitacle par des plans de coupe.
@@ -54,7 +57,7 @@ Modélisation (cabine en œuf, verrière, poutre, dérive, patins, rotors), dép
   Dans la ville précalculée, chaque arbre garde une silhouette invisible (matériau `ombre_seule`) qui projette son ombre pendant le baking sans être exportée.
 
 ```
-python personnages.py ../personnages_v1.glb
+python personnages.py ../personnages_v2.glb
 python habitacle.py ../habitacle_v1.glb
 python arbres.py ../arbres_v1.glb
 ```
