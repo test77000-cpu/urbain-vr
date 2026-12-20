@@ -72,6 +72,15 @@ li{margin:4px 0}
     <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la. On peut aussi le régler dans le casque en regardant vers le bas.</p>
     <button id="reset">Réglages par défaut</button>
   </details>
+  <details><summary>Télécommande Bluetooth</summary>
+    <ol>
+      <li>Allumez la télécommande. Si elle a un sélecteur de mode (interrupteur, ou combinaison du type « @ + A/B/C/D » indiquée sur sa notice), choisissez le mode <b>manette / Game / Android</b>. Le mode « musique » ou « clavier » fonctionne aussi ; évitez le mode « souris ».</li>
+      <li>Sur le téléphone : <b>Paramètres → Appareils connectés → Associer un nouvel appareil</b>, puis touchez le nom de la télécommande.</li>
+      <li>Revenez ici et appuyez sur chaque bouton : la ligne ci-dessous montre ce que le jeu reçoit.</li>
+    </ol>
+    <p class="small"><b>Bouton principal (A, gâchette, OK ou lecture)</b> : comme un toucher de l'écran (tirer, viser une bulle, démarrer/arrêter la voiture ou l'hélicoptère). <b>Bouton B ou « suivant »</b> : avancer / s'arrêter, même quand l'arme est visible. <b>Boutons C, D ou « précédent »</b> : retour au point de départ (recalage). <b>Joystick ou flèches vers le haut / le bas, maintenus</b> : avancer / reculer dans la direction du regard.</p>
+    <p class="msg" id="rcLast">Appuyez sur un bouton de la télécommande…</p>
+  </details>
   <details open><summary>Météo et heure</summary>
     <div id="env"></div>
     <p class="small">Soleil, pluie ou neige ; la clarté va de la nuit (0 %) au plein jour (100 %). La nuit, les lampadaires et des fenêtres s'allument. Dans le casque, regardez vers le bas : le panneau a aussi des boutons Soleil / Pluie / Neige et Plus sombre / Plus clair.</p>
@@ -82,7 +91,7 @@ li{margin:4px 0}
     <p class="small">Votre contact reçoit le lien : il l'ouvre une fois avec internet (le jeu s'enregistre sur son téléphone), puis il peut jouer sans connexion.</p>
     <button id="inst" hidden>Installer sur l'écran d'accueil</button>
   </details>
-  <p class="small" id="ver">Version 52 · habitants, habitacle et platanes modélisés dans Blender</p>
+  <p class="small" id="ver">Version 53 · télécommande Bluetooth</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -2668,7 +2677,7 @@ function collide(x, z) {
 }
 function updatePreview(dt) {
   const k = ctl.keys;
-  let f = (k.KeyW || k.KeyZ || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) - ctl.jy;
+  let f = (k.KeyW || k.KeyZ || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) - ctl.jy + (rc.walk ? 1 : 0) + (rc.pad || 0);
   let r = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.KeyQ || k.ArrowLeft ? 1 : 0) + ctl.jx;
   if (heli.riding && heli.st === 'landed' && (f || r)) heliLeave();   // posé : marcher = sortir de l'hélicoptère
   if (heli.riding || drv.riding) f = r = 0;
@@ -2683,6 +2692,57 @@ function updatePreview(dt) {
 // commandes de l'aperçu
 addEventListener('keydown', e => { if (mode === 'preview') { ctl.keys[e.code] = true; if ((e.code === 'Space' || e.code === 'KeyF') && !e.repeat) { audio(); if (!uiTap()) fire(); e.preventDefault(); } } });
 addEventListener('keyup', e => { ctl.keys[e.code] = false; });
+
+/* ---------- Télécommande Bluetooth : manette (Gamepad), clavier ou touches multimédia ---------- */
+// A = comme un toucher de l'écran ; B = avancer / s'arrêter ; C = retour au point de départ ;
+// joystick, croix ou flèches vers le haut / le bas maintenus = avancer / reculer dans la direction du regard
+const rc = { f: 0, pad: 0, keyF: 0, walk: false, pads: {} };
+const RC_KEYS = { Enter: 'A', NumpadEnter: 'A', Space: 'A', KeyF: 'A', MediaPlayPause: 'A', MediaPlay: 'A', MediaPause: 'A', Select: 'A',
+  MediaTrackNext: 'B', MediaFastForward: 'B', AudioVolumeUp: 'B', KeyB: 'B', Tab: 'B',
+  MediaTrackPrevious: 'C', MediaRewind: 'C', AudioVolumeDown: 'C', KeyR: 'C', Backspace: 'C', MediaStop: 'C' };
+const RC_TXT = { A: 'bouton principal (toucher / tirer / agir)', B: 'avancer / s\'arrêter', C: 'retour au point de départ', up: 'avancer (maintenu)', down: 'reculer (maintenu)' };
+function rcShow(what, a) { const p = $('#rcLast'); if (p) p.textContent = 'Reçu : ' + what + (a ? ' → ' + RC_TXT[a] : ' → (pas utilisé)'); }
+function rcAction(a) {
+  audio();
+  if (a === 'A') { if (mode === 'xr') xrTap(false); else if (mode === 'preview' && !uiTap()) fire(); }
+  else if (a === 'B') {
+    if (heli.riding || drv.riding) { if (mode === 'xr') xrTap(false); else uiTap(); }
+    else if (mode === 'xr') { walkOn = !walkOn; walkTog = false; blip(walkOn); }
+    else if (mode === 'preview') { rc.walk = !rc.walk; blip(rc.walk); }
+  } else if (a === 'C') { if (mode === 'xr') { needCal = true; walkOn = false; } else if (mode === 'preview') { rc.walk = false; teleport(START.x, START.z); } }
+}
+addEventListener('keydown', e => {
+  const k = e.code || e.key, a = RC_KEYS[k] || RC_KEYS[e.key] || (k === 'ArrowUp' ? 'up' : k === 'ArrowDown' ? 'down' : null);
+  rcShow('touche « ' + (e.key && e.key !== 'Unidentified' ? e.key : k || '?') + ' »', a);
+  if (a === 'up' || a === 'down') { rc.keyF = a === 'up' ? 1 : -1; return; }
+  if (!a || e.repeat || mode === 'menu') return;
+  if (mode === 'preview' && (k === 'Space' || k === 'KeyF')) return;   // déjà traité (tir au clavier)
+  e.preventDefault(); rcAction(a);
+});
+addEventListener('keyup', e => { if (e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'ArrowDown') rc.keyF = 0; });
+addEventListener('pointerup', e => {   // télécommande en mode « souris » : un clic pendant la VR = un toucher
+  if (mode === 'xr' && e.pointerType === 'mouse' && performance.now() - lastSel > 200) { rcShow('clic de souris', 'A'); xrTap(false); }
+});
+function pollRemote() {
+  let pf = 0;
+  for (const g of navigator.getGamepads ? navigator.getGamepads() : []) {
+    if (!g) continue;
+    const prev = rc.pads[g.index] || (rc.pads[g.index] = []);
+    g.buttons.forEach((b, i) => {
+      const on = b.pressed || b.value > .5;
+      if (on && !prev[i]) {
+        const a = i === 0 ? 'A' : i === 1 ? 'B' : i === 2 || i === 3 ? 'C' : i === 12 ? 'up' : i === 13 ? 'down' : i === 14 || i === 15 ? null : 'A';
+        rcShow('bouton ' + i + ' de la manette', a); if (a && a !== 'up' && a !== 'down' && mode !== 'menu') rcAction(a);
+      }
+      prev[i] = on;
+    });
+    const y = g.axes[1] || 0, ay = g.axes[3] || 0;
+    if (y < -.5 || ay < -.5 || (g.buttons[12] && g.buttons[12].pressed)) pf = 1;
+    else if (y > .5 || ay > .5 || (g.buttons[13] && g.buttons[13].pressed)) pf = -1;
+  }
+  if (pf && !rc.pad) rcShow('joystick ' + (pf > 0 ? 'vers le haut' : 'vers le bas'), pf > 0 ? 'up' : 'down');
+  rc.pad = pf; rc.f = pf || rc.keyF;
+}
 const ptrs = new Map();
 canvas.addEventListener('pointerdown', e => {
   if (mode !== 'preview') return;
@@ -2727,6 +2787,14 @@ $('#pv').addEventListener('click', () => {
 // --- VR (WebXR, session « immersive-ar » pour le suivi 6DoF par la caméra) ---
 let needCal = false, lastSel = 0, lost = false, walkOn = false, walkTog = false;
 const WALK_V = 1.2; // vitesse de la marche au toucher (m/s)
+function xrTap(double = true) {   // un toucher de l'écran (ou le bouton principal de la télécommande)
+  const t = performance.now();
+  if (double && t - lastSel < 350) { needCal = true; if (walkTog) walkOn = !walkOn; walkTog = false; }   // double appui : recalage (sans changer la marche)
+  else if (uiTap()) walkTog = false;
+  else if (gun.visible) { fire(); walkTog = false; }
+  else { walkOn = !walkOn; walkTog = true; blip(walkOn); }                                     // arme cachée : un appui = avancer / s'arrêter
+  lastSel = t;
+}
 const headM = new THREE.Matrix4(), _hp = new V3(), _rz = new THREE.Matrix4();
 let headSpeed = 0, camOnXR = false; // vitesse de rotation de la tête (rad/s), lissée
 const smoothP = new V3(), smoothQ = new THREE.Quaternion(), _rq = new THREE.Quaternion(), _rs = new V3(); let smoothOk = false, rotOk = false;
@@ -2761,14 +2829,7 @@ async function startXR() {
     mode = 'xr'; needCal = true; roll = 0; walkOn = false; smoothOk = rotOk = false; $('#menu').hidden = true;
     handMode = !S.hands ? 'off' : camOn || depthOn ? 'camera' : 'rest';
     if (camOn && S.hands) loadHands().then(() => { if (!landmarker && !depthOn) handMode = 'rest'; });
-    session.addEventListener('select', () => {
-      const t = performance.now();
-      if (t - lastSel < 350) { needCal = true; if (walkTog) walkOn = !walkOn; walkTog = false; }   // double appui : recalage (sans changer la marche)
-      else if (uiTap()) walkTog = false;
-      else if (gun.visible) { fire(); walkTog = false; }
-      else { walkOn = !walkOn; walkTog = true; blip(walkOn); }                                     // arme cachée : un appui = avancer / s'arrêter
-      lastSel = t;
-    });
+    session.addEventListener('select', () => xrTap());
     session.addEventListener('end', () => { showMenu(); });
   } catch (err) {
     $('#xrmsg').textContent = 'Impossible de démarrer : ' + (err && err.message ? err.message : err);
@@ -2824,13 +2885,14 @@ function xrFrame(frame, dt) {
     lost = !!pose.emulatedPosition;
   } else lost = true;
   // marche au toucher : la scène glisse vers l'arrière dans la direction du regard ; arrêt contre un mur ou une voiture
-  if (walkOn && !lost) {
+  const wv = heli.riding || drv.riding ? 0 : walkOn ? 1 : rc.f;   // marche au toucher, ou joystick / flèches de la télécommande
+  if (wv && !lost) {
     const e = headM.elements; let fx = -e[8], fz = -e[10]; const n = Math.hypot(fx, fz);
     if (n > .3) {
-      fx /= n; fz /= n; const px = world.position.x, pz = world.position.z, was = collide(headMap.x, headMap.z);
+      fx = fx / n * wv; fz = fz / n * wv; const px = world.position.x, pz = world.position.z, was = collide(headMap.x, headMap.z);
       world.position.x -= fx * WALK_V * dt; world.position.z -= fz * WALK_V * dt; world.updateMatrixWorld(true);
       _ut.setFromMatrixPosition(headM).applyMatrix4(_inv.copy(world.matrixWorld).invert());
-      if (!was && collide(_ut.x, _ut.z)) { world.position.x = px; world.position.z = pz; world.updateMatrixWorld(true); walkOn = false; blip(false); }
+      if (!was && collide(_ut.x, _ut.z)) { world.position.x = px; world.position.z = pz; world.updateMatrixWorld(true); if (walkOn) { walkOn = false; blip(false); } }
     }
   }
   _inv.copy(world.matrixWorld).invert();
@@ -2861,6 +2923,7 @@ function xrFrame(frame, dt) {
 
 const _sz = new THREE.Vector2();
 renderer.setAnimationLoop((t, frame) => {
+  pollRemote();
   const dt = Math.min(.05, Math.max(0, (t - last) / 1000)); last = t;
   if (frame) return xrFrame(frame, dt);
   if (mode === 'preview') updatePreview(dt);

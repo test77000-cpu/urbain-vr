@@ -44,6 +44,11 @@ assombris, lumière qui rebondit) : voir [`blender/`](blender/README.md).
 
 Les habitants (visage, mains, coiffures), l'intérieur des voitures et les platanes sont modélisés dans Blender : voir [`blender/`](blender/README.md).
 
+## Télécommande Bluetooth
+
+Une télécommande Bluetooth de casque VR (mode manette de préférence, sinon mode clavier ou multimédia) se règle dans le menu, section « Télécommande Bluetooth », qui affiche chaque bouton reçu.
+Bouton principal : comme un toucher de l'écran ; B ou « suivant » : avancer / s'arrêter ; C, D ou « précédent » : retour au point de départ ; joystick ou flèches maintenus : avancer / reculer.
+
 ## ⚠️ Sécurité
 
 Dans le casque, on ne voit plus le monde réel. Utiliser un espace plat, totalement dégagé,
