@@ -91,7 +91,7 @@ li{margin:4px 0}
     <p class="small">Votre contact reçoit le lien : il l'ouvre une fois avec internet (le jeu s'enregistre sur son téléphone), puis il peut jouer sans connexion.</p>
     <button id="inst" hidden>Installer sur l'écran d'accueil</button>
   </details>
-  <p class="small" id="ver">Version 57 · ascenseur : sans bouton en 5 s, direction le toit</p>
+  <p class="small" id="ver">Version 58 · retour de la vallée au 3e étage par l'ascenseur</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -2836,6 +2836,17 @@ function calibrate(m) {
   world.rotation.set(0, th, 0);
   world.position.set(hx + (-START.x * c - START.z * s), hy - S.eye, hz + (START.x * s - START.z * c));
   world.updateMatrixWorld(true); carReset(); elev = 0; fall = null; heliReset();
+  if (fromVallee) { fromVallee = false; arriveFloor3(th, hx, hy, hz); }
+}
+// retour depuis Vallée VR (?depuis=vallee) : on sort de l'ascenseur au 3e étage de la tour
+const LANDING = { x: -6.2, z: -8.5, yaw: -Math.PI / 2 };   // palier, 1,3 m devant la porte, regard vers l'est
+let fromVallee = false;
+function elevAt3() { el.y = lvl(3); el.v = 0; el.floor = el.target = 3; el.door = .3; el.st = 'opening'; el.autoT = null; cabin.position.y = el.y; }
+function arriveFloor3(th, hx, hy, hz) {
+  const t = th - LANDING.yaw, c = Math.cos(t), s = Math.sin(t);   // même calcul que calibrate, tourné pour regarder vers l'est
+  world.rotation.set(0, t, 0);
+  world.position.set(hx + (-LANDING.x * c - LANDING.z * s), hy - S.eye, hz + (LANDING.x * s - LANDING.z * c));
+  world.updateMatrixWorld(true); setElev(lvl(3)); elevAt3(); fade = 1; ding();
 }
 async function startXR() {
   $('#xrmsg').textContent = '';
@@ -2866,6 +2877,18 @@ async function startXR() {
   }
 }
 $('#go').addEventListener('click', startXR);
+if (/[?&]depuis=vallee/.test(location.search)) {   // on arrive de Vallée VR par l'ascenseur
+  history.replaceState(null, '', location.pathname);
+  const o = document.createElement('div');
+  o.style.cssText = 'position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:rgba(20,24,30,.92);color:#fff;font:600 20px system-ui,sans-serif;cursor:pointer';
+  o.innerHTML = '<div>▲ Ascenseur de la vallée<br><span style="font-weight:400;font-size:17px;opacity:.85">Touchez l\'écran pour revenir au Quartier VR<br>(3e étage de la tour)</span></div>';
+  o.addEventListener('click', () => {
+    o.remove(); audio();
+    if (!$('#go').disabled) { fromVallee = true; startXR(); }
+    else { $('#pv').click(); setElev(lvl(3)); elevAt3(); ctl.pos.set(LANDING.x, S.eye + elev, LANDING.z); ctl.yaw = LANDING.yaw; ctl.pitch = 0; ding(); }
+  });
+  document.body.appendChild(o);
+}
 // --- hors connexion (service worker) et partage par WhatsApp
 const GAME_URL = 'https://test77000-cpu.github.io/urbain-vr/';
 const offMsg = t => { const o = $('#offline'); if (o) o.textContent = t; };
