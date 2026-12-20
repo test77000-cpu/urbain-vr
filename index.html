@@ -91,7 +91,7 @@ li{margin:4px 0}
     <p class="small">Votre contact reçoit le lien : il l'ouvre une fois avec internet (le jeu s'enregistre sur son téléphone), puis il peut jouer sans connexion.</p>
     <button id="inst" hidden>Installer sur l'écran d'accueil</button>
   </details>
-  <p class="small" id="ver">Version 56 · en voiture, regard vers l'avant sur le volant</p>
+  <p class="small" id="ver">Version 57 · ascenseur : sans bouton en 5 s, direction le toit</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -2480,11 +2480,11 @@ function updateElevator(dt) {
     else if (!el.near && (el.st === 'closed' || el.st === 'closing')) elGo(nf);   // déjà là : s'ouvre quand on arrive (pas en boucle quand on en sort)
   }
   el.near = near;
-  // dans la cabine sans choisir d'étage : au bout de 5 s, elle part au 10e (depuis le rez-de-chaussée) ou au rez-de-chaussée (depuis un étage)
+  // dans la cabine sans choisir d'étage : au bout de 5 s, elle monte sur le toit (depuis le toit : elle redescend au rez-de-chaussée)
   if (riding && !el.riding && el.st !== 'moving') el.autoT = 5;
   if (!riding || el.st === 'moving') el.autoT = null;
   el.riding = riding;
-  if (el.autoT != null && (el.autoT -= dt) <= 0) { el.autoT = null; elGo(el.floor === 0 ? 10 : 0); }
+  if (el.autoT != null && (el.autoT -= dt) <= 0) { el.autoT = null; elGo(el.floor === 11 ? 0 : 11); }
   if (el.st === 'closing') { el.door = Math.max(0, el.door - dt / 1.3); if (!el.door) el.st = el.target !== el.floor ? 'moving' : 'closed'; }
   else if (el.st === 'moving') {
     const goal = lvl(el.target), d = goal - el.y, a = 1.2, vt = Math.sign(d) * Math.min(3.5, Math.sqrt(2 * a * Math.abs(d)));
