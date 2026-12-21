@@ -65,6 +65,7 @@ li{margin:4px 0}
       <li>Placez-vous au milieu d'un des bords de votre zone, face à l'intérieur : c'est le point de départ, au milieu de la rue.</li>
       <li>Touchez « Entrer en VR », tournez le téléphone à l'horizontale, glissez-le dans le casque, restez immobile 2 secondes.</li>
       <li>Levez les mains devant vous : dès que la caméra voit une main, vos deux mains apparaissent à bout de bras, tenant le pistolet (un laser rouge montre où il vise). Un appui sur l'écran ou le bouton du casque : tirer. Deux appuis rapides : retour au départ. Regardez vers le bas : un panneau permet de régler l'écart des lentilles (si vous voyez double, diminuez-le) (visez − ou + du regard et appuyez). (Vous pouvez désactiver les mains dans « Réglages du casque ».) Bouton Retour d'Android pour quitter.</li>
+      <li><b>Sans les mains :</b> regardez un bouton (panneau, bulle, ascenseur, carte) pendant 1,5 seconde : une barre verte se remplit puis le bouton est validé. Sur la carte, fixez un endroit 1,5 seconde pour y aller.</li>
     </ol>
   </details>
   <details><summary>Réglages du casque</summary>
@@ -91,7 +92,7 @@ li{margin:4px 0}
     <p class="small">Votre contact reçoit le lien : il l'ouvre une fois avec internet (le jeu s'enregistre sur son téléphone), puis il peut jouer sans connexion.</p>
     <button id="inst" hidden>Installer sur l'écran d'accueil</button>
   </details>
-  <p class="small" id="ver">Version 58 · retour de la vallée au 3e étage par l'ascenseur</p>
+  <p class="small" id="ver">Version 59 · regarder un bouton 1,5 s le valide (jouer sans les mains)</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -2020,6 +2021,7 @@ function makeBtn(label, w, h, round, font) {   // fond coloré + texte blanc ; u
   const bg = new THREE.Mesh(geo, uiMat({ color: BTN_OFF, opacity: .92 }));
   const fg = new THREE.Mesh(new THREE.PlaneGeometry(round ? w * .8 : w, round ? w * .8 : h), uiMat({ map: t }));
   fg.position.z = .001; bg.add(fg); bg.renderOrder = 11; fg.renderOrder = 12;
+  bg.userData.w = w; bg.userData.h = round ? w : h;
   return bg;
 }
 const setIpd = v => {
@@ -2504,6 +2506,36 @@ function updateElevator(dt) {
   const key = nShow * 10 + Math.sign(Math.round(el.v * 10)) + 1;
   if (key !== el.shown) { el.shown = key; drawFloorDisp(nShow); }
 }
+// --- jouer sans les mains : regarder un bouton 1,5 s le valide (une barre se remplit sous le bouton) ;
+// sur la carte, viser le même endroit 1,5 s y emmène. Ensuite, quitter les boutons du regard avant d'en valider un autre.
+const DWELL = 1.5, dw = { t: null, k: 0, lock: false, mx: 0, mz: 0 };
+const dwBar = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(.5, 0, 0), uiMat({ color: 0x3ad17a })); dwBar.renderOrder = 15; dwBar.visible = false; scene.add(dwBar);
+const _dwp = new V3(), _dws = new V3();
+function updateDwell() {
+  const now = performance.now(), dt = Math.min(.25, Math.max(0, (now - (dw.last || now)) / 1000)); dw.last = now;
+  let t = null;
+  if (mapUI.visible) t = uiHover || (mapAim ? 'map' : null);
+  else if (hUI.visible && hHover) t = hHover;
+  else if (elHover) t = elHover;
+  else if (talkUI.visible && tkHover) t = tkHover;
+  else if (ipdUI.visible && uiHover) t = uiHover;
+  if (!t) dw.lock = false;
+  if (t === 'map') { if (dw.t !== 'map' || Math.hypot(mapAim.x - dw.mx, mapAim.z - dw.mz) > 2.5) { dw.k = 0; dw.mx = mapAim.x; dw.mz = mapAim.z; } }
+  else if (t !== dw.t) dw.k = 0;
+  dw.t = t; dwBar.visible = false; aim.scale.setScalar(1);
+  if (!t || dw.lock) return;
+  dw.k += dt; const p = Math.min(1, dw.k / DWELL);
+  if (t === 'map') aim.scale.setScalar(1 + p * 1.5);
+  else {
+    const w = t.userData.w || .15, h = t.userData.h || .07;
+    t.updateMatrixWorld(); t.matrixWorld.decompose(_dwp, dwBar.quaternion, _dws);
+    dwBar.position.copy(t.localToWorld(_dwp.set(-w / 2, -h / 2 - .014, .003)));
+    dwBar.scale.set(Math.max(.001, w * p * _dws.x), .01 * _dws.y, 1); dwBar.visible = true;
+  }
+  if (dw.k < DWELL) return;
+  dw.lock = true; dw.k = 0; dwBar.visible = false; aim.scale.setScalar(1); audio(); blip(true);
+  if (t === 'map') teleport(dw.mx, dw.mz); else t.userData.act();
+}
 function updateElevUI(headMatrix) {
   _tf.set(0, 0, -1).transformDirection(headMatrix); _th.setFromMatrixPosition(headMatrix);
   elHover = null;
@@ -2959,7 +2991,7 @@ function xrFrame(frame, dt) {
     // tête en mouvement : la caméra voit mal le bras (image floue, profondeur en recalcul), on garde l'arme affichée
     if (gun.visible && headSpeed > .4) hands.R.camSeen = now;
   }
-  updateUI(headM, dt); updateTalk(headM, dt); updateElevUI(headM); updateHeli(headM, dt); updateDrive(headM, dt);
+  updateUI(headM, dt); updateTalk(headM, dt); updateElevUI(headM); updateHeli(headM, dt); updateDrive(headM, dt); updateDwell();
   if (handMode === 'off') { hands.L.g.visible = hands.R.g.visible = gun.visible = false; arms.forEach(A => A.g.visible = false); } else { updateHands(now, headM); updateGun(now, dt); }
   const target = valleeT ? 1 : lost ? .85 : insideSolid(headMap) || towerVoid() ? .75 : 0;
   fade += (target - fade) * Math.min(1, dt * 4);
@@ -2988,7 +3020,7 @@ renderer.setAnimationLoop((t, frame) => {
   headMap.copy(cam.position);
   updateWorld(dt);
   const now = performance.now();
-  if (mode === 'preview') { handMode = 'rest'; updateHands(now, cam.matrixWorld); updateGun(now, dt); updateUI(cam.matrixWorld, dt); updateTalk(cam.matrixWorld, dt); updateElevUI(cam.matrixWorld); updateHeli(cam.matrixWorld, dt); updateDrive(cam.matrixWorld, dt); ctl.pos.y = S.eye + elev; }
+  if (mode === 'preview') { handMode = 'rest'; updateHands(now, cam.matrixWorld); updateGun(now, dt); updateUI(cam.matrixWorld, dt); updateTalk(cam.matrixWorld, dt); updateElevUI(cam.matrixWorld); updateHeli(cam.matrixWorld, dt); updateDrive(cam.matrixWorld, dt); updateDwell(); ctl.pos.y = S.eye + elev; }
   else { hands.L.g.visible = hands.R.g.visible = gun.visible = ipdUI.visible = false; closeMap(); uiShown = false; if (talkUI.visible) tkHide(); arms.forEach(A => A.g.visible = false); }
   // à l'écran (menu, aperçu) : une seule image ; la vue gauche + droite est réservée au casque
   if (mapDirty) renderMap();
@@ -3020,7 +3052,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
