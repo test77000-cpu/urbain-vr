@@ -92,7 +92,7 @@ li{margin:4px 0}
     <p class="small">Votre contact reçoit le lien : il l'ouvre une fois avec internet (le jeu s'enregistre sur son téléphone), puis il peut jouer sans connexion.</p>
     <button id="inst" hidden>Installer sur l'écran d'accueil</button>
   </details>
-  <p class="small" id="ver">Version 63 · parcours sur poutres de toit en toit</p>
+  <p class="small" id="ver">Version 64 · −2 : variateur de lumière près de l’ascenseur</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1405,9 +1405,9 @@ function ugEnv() {
   if (!l) return;
   sun.intensity = 0; rain.visible = snow.visible = false; nightG.visible = false;
   if (l === -1) { hemi.intensity = 1.25; hemi.color.setHex(0xe6eef4); scene.fog.color.setHex(0x2a2e33); scene.fog.near = 10; scene.fog.far = 42; if (ugB[-1]) { scene.fog.color.setHex(0x3a3f45); scene.fog.near = 16; scene.fog.far = 60; } }
-  else if (ugB[-2]) { hemi.intensity = 1.1; hemi.color.setHex(0xb8aa86); scene.fog.color.setHex(0x1c1914); scene.fog.near = 7; scene.fog.far = 34; }
+  else if (ugB[-2]) { const dm = ugDim(); hemi.intensity = .15 + .95 * dm; hemi.color.setHex(0xb8aa86); scene.fog.color.setHex(0x1c1914).multiplyScalar(.3 + .7 * dm); scene.fog.near = 7; scene.fog.far = 34; }
   else {
-    hemi.intensity = .85; hemi.color.setHex(0xa89c78); scene.fog.color.setHex(0x0e0d0a); scene.fog.near = 2; scene.fog.far = 19;
+    hemi.intensity = .85 * ugDim(); hemi.color.setHex(0xa89c78); scene.fog.color.setHex(0x0e0d0a); scene.fog.near = 2; scene.fog.far = 19;
     const t = performance.now() / 1000, on = Math.sin(t * 1.3) < .55 || Math.sin(t * 37) + Math.sin(t * 23) > .3;
     ugNeon.flick.emissiveIntensity = on ? .75 : .05; ugNeon.flickPool.opacity = on ? .28 : .02;
   }
@@ -1418,6 +1418,14 @@ function ugEnv() {
 const UG_BAKE = { m1: 'v1', m2: 'v2' };   // version des fichiers de chaque niveau
 const UG_EXPO = { '-1': 1.55, '-2': 1.9 };   // exposition de l'éclairage précalculé, par niveau
 const ugB = { '-1': null, '-2': null };
+// variateur du −2 (boutons à côté de l'ascenseur) : niveau gardé sur le téléphone
+const UG_DIMS = [1, .6, .35, .18, .07];
+let ugDimI = Math.max(0, Math.min(UG_DIMS.length - 1, +(localStorage.getItem('quartier-ug2-lumiere') || 0) | 0)), ugDimShow = null;
+const ugDim = () => UG_DIMS[ugDimI];
+function ugSetDim(d) {
+  ugDimI = Math.max(0, Math.min(UG_DIMS.length - 1, ugDimI + d)); try { localStorage.setItem('quartier-ug2-lumiere', ugDimI); } catch (e) {}
+  if (ugDimShow) ugDimShow(); ugExpo(-2, 1);
+}
 const ugUrl = n => (window.__F && window.__F[n]) || n;
 const flameT = tex(64, 128, g => {
   const r = g.createRadialGradient(32, 96, 2, 32, 80, 60); r.addColorStop(0, 'rgba(255,250,210,1)'); r.addColorStop(.25, 'rgba(255,190,70,.95)'); r.addColorStop(.6, 'rgba(240,90,20,.5)'); r.addColorStop(1, 'rgba(200,40,0,0)');
@@ -1427,14 +1435,14 @@ function ugLoad(l) {
   const n = l === -1 ? 'm1' : 'm2';
   return Promise.all([new GLTFLoader().loadAsync(ugUrl(`sous_sol_${n}_${UG_BAKE[n]}.glb`)), new THREE.TextureLoader().loadAsync(ugUrl(`sous_sol_${n}_lumiere_${UG_BAKE[n]}.jpg`))]).then(([gl, lm]) => {
     lm.flipY = false; lm.colorSpace = THREE.SRGBColorSpace; lm.channel = 1; lm.anisotropy = maxAniso;
-    const X = JSON.parse(gl.scene.userData.ug || '{}'), lit = [], cache = new Map();
+    const X = JSON.parse(gl.scene.userData.ug || '{}'), lit = [], emits = [], cache = new Map();
     gl.scene.traverse(o => {
       if (!o.isMesh) return;
       const src = o.material, name = src.name || '', emit = name.startsWith('emit_'), deco = name.startsWith('deco_'), vc = !!o.geometry.attributes.color;
       const key = name + (vc ? '|vc' : '');
       if (!cache.has(key)) {
         const m = new THREE.MeshBasicMaterial({ name, map: src.map, color: src.map ? 0xffffff : src.color });
-        if (emit) { if (src.emissive && !src.map) m.color.copy(src.emissive); }
+        if (emit) { if (src.emissive && !src.map) m.color.copy(src.emissive); m.userData.base = m.color.clone(); emits.push(m); }
         else if (vc) { m.vertexColors = true; m.userData.base = m.color.clone(); lit.push(m); }
         else { m.lightMap = lm; lit.push(m); }
         if (deco) Object.assign(m, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -1472,11 +1480,11 @@ function ugLoad(l) {
       const pool = new THREE.Mesh(poolG, poolMat(0xffe6a8, .3)); pool.position.set(x, lvl(l) + .02, z); pool.scale.set(5, 1, 5);
       G.add(t, pool); fx.flick.push([tm, pool]);
     }
-    ugB[l] = { lit, fx, K: X.lm_k || 1 };
+    ugB[l] = { lit, emits, fx, K: X.lm_k || 1 };
     ugExpo(l, 1);
   });
 }
-function ugExpo(l, f) { const b = ugB[l]; if (!b) return; const k = UG_EXPO[l] * f; for (const m of b.lit) { if (m.lightMap) m.lightMapIntensity = Math.PI * k; else m.color.copy(m.userData.base).multiplyScalar(k); } }
+function ugExpo(l, f) { const b = ugB[l]; if (!b) return; const dm = l === -2 ? ugDim() : 1, k = UG_EXPO[l] * f * dm; for (const m of b.emits) m.color.copy(m.userData.base).multiplyScalar(.15 + .85 * dm); for (const m of b.lit) { if (m.lightMap) m.lightMapIntensity = Math.PI * k; else m.color.copy(m.userData.base).multiplyScalar(k); } }
 function ugAnim(l) {
   const b = ugB[l]; if (!b || !l) return;
   const t = performance.now() / 1000;
@@ -2539,6 +2547,15 @@ const elBtns = []; let elHover = null;
   for (const n of FLOORS) { const r = n < 0 ? -1 : Math.floor(n / 4), c = n < 0 ? -1 - n : n % 4; el.panel[n] = btn(n === 11 ? 'Toit' : n < 0 ? '−' + -n : n ? String(n) : 'RDC', .13, .085, n && n < 11 ? 170 : 120, cabin, c0 + .065, 1.4 + r * .11, -8.5 - (c - 1.5) * .145, Math.PI / 2, () => { el.autoT = null; elGo(n); }); el.panel[n].userData.floor = n; }
   // bouton d'appel sur chaque palier, à droite de la porte
   for (const n of FLOORS) btn('Appeler', .2, .08, 120, world, SHAFT.x1 + .045, lvl(n) + 1.25, door1 + .3, Math.PI / 2, () => elGo(n)).userData.call = n;
+  // −2 : variateur de l'éclairage (mur du couloir, face à l'ascenseur en sortant à droite)
+  const yD = lvl(-2) + 1.3, zD = SHAFT.z1 - .025, xD = -6.4;
+  box(world, dark, xD - .32, xD + .32, yD - .2, yD + .26, zD - .005, zD + .02);
+  btn('Lumière −', .26, .085, 100, world, xD + .14, yD - .06, zD - .01, Math.PI, () => ugSetDim(1));
+  btn('Lumière +', .26, .085, 100, world, xD - .14, yD - .06, zD - .01, Math.PI, () => ugSetDim(-1));
+  const dc2 = document.createElement('canvas'); dc2.width = 256; dc2.height = 64; const dt2 = new THREE.CanvasTexture(dc2); dt2.colorSpace = THREE.SRGBColorSpace;
+  const dm2 = new THREE.Mesh(new THREE.PlaneGeometry(.5, .125), new THREE.MeshBasicMaterial({ map: dt2 })); dm2.position.set(xD, yD + .13, zD - .01); dm2.rotation.y = Math.PI; world.add(dm2);
+  ugDimShow = () => { const g = dc2.getContext('2d'); g.fillStyle = '#15181b'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#ffd36a'; g.font = 'bold 30px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Éclairage  ' + Math.round(ugDim() * 100) + ' %', 128, 34); dt2.needsUpdate = true; };
+  ugDimShow();
 }
 function drawFloorDisp(n) {
   const g = el.disp.c.getContext('2d'); g.fillStyle = '#111'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#ff7a2a'; g.font = 'bold 46px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -3451,7 +3468,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
