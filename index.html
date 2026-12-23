@@ -92,7 +92,7 @@ li{margin:4px 0}
     <p class="small">Votre contact reçoit le lien : il l'ouvre une fois avec internet (le jeu s'enregistre sur son téléphone), puis il peut jouer sans connexion.</p>
     <button id="inst" hidden>Installer sur l'écran d'accueil</button>
   </details>
-  <p class="small" id="ver">Version 62 · −2 : les ruelles ne sont plus bouchées</p>
+  <p class="small" id="ver">Version 63 · parcours sur poutres de toit en toit</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -2557,13 +2557,100 @@ function elGo(n) {
 function setElev(v) { const d = v - elev; if (!d) return; elev = v; if (mode === 'xr') { world.position.y -= d; world.updateMatrixWorld(true); } }
 const inCabXZ = (x, z) => x > SHAFT.c0 && x < SHAFT.c1 && z > SHAFT.c0 && z < SHAFT.c1;
 const inTowerXZ = (x, z, m = 0) => x > TW.x0 + m && x < TW.x1 - m && z > TW.z0 + m && z < TW.z1 - m;
+/* ---------- Parcours des toits : poutres de 50 cm, toutes à la même hauteur, du toit de la tour aux autres immeubles ----------
+   Sur les immeubles plus bas (R+2), des pylônes en treillis portent des plateformes à la hauteur des poutres.
+   Groupe à part (hors éclairage précalculé). On y monte par un escalier sur le toit de la tour ; on en tombe si l'on sort des poutres. */
+const HB = RT + 1.3, BW = .5;                                      // dessus des poutres (au-dessus du garde-corps) ; largeur
+const CRS = {
+  stair: { x0: -7.0, x1: -6.0, z0: -8.9, z1: -6.3 },               // escalier sur le toit de la tour (monte vers le sud)
+  land: { x0: -7.3, x1: -5.7, z0: -6.3, z1: -4.3 },                // palier de départ, au ras du garde-corps sud
+  plats: [[-6.5, 5.95], [-6.5, 11.05], [5.95, 11.05], [11.05, 11.05], [11.05, 6.0], [11.05, -5.6], [5.95, -5.6]].map(([x, z]) => ({ x, z, x0: x - 1, x1: x + 1, z0: z - 1, z1: z + 1 })),
+  beams: [],
+};
+{ // poutres : palier → plateformes, et retour au palier
+  const nodes = [{ x: -6.5, z: -5.3 }, ...CRS.plats, { x: -6.5, z: -5.3 }];
+  for (let i = 0; i + 1 < nodes.length; i++) {
+    const a = nodes[i], b = nodes[i + 1], alongZ = Math.abs(a.x - b.x) < Math.abs(a.z - b.z), p = i === 0 ? b : a;   // les poutres suivent l'axe de la plateforme
+    CRS.beams.push(alongZ ? { x0: p.x - BW / 2, x1: p.x + BW / 2, z0: Math.min(a.z, b.z), z1: Math.max(a.z, b.z), alongZ } : { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), z0: p.z - BW / 2, z1: p.z + BW / 2, alongZ });
+  }
+}
+const inR = (r, x, z, m = 0) => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m;
+// hauteur du parcours sous (x, z), ou null : m = marge (le pied dépasse un peu de la tête)
+function courseY(x, z, m = 0) {
+  const st = CRS.stair; if (inR(st, x, z, m)) return RT + (HB - RT) * Math.min(1, Math.max(0, (z - st.z0) / (st.z1 - st.z0)));
+  if (inR(CRS.land, x, z, m) || CRS.plats.some(r => inR(r, x, z, m)) || CRS.beams.some(r => inR(r, x, z, m))) return HB;
+  return null;
+}
+const courseG = new THREE.Group(); world.add(courseG);
+{
+  const G = new Map(), put = (g, m) => { if (!G.has(m)) G.set(m, []); G.get(m).push(g); };
+  const steel = lam(0xb4532f), dark = lam(0x3b4046), grate = lam(0x6f767c), yel = lam(0xf2c230), rail = lam(0xd9dde0), white = lam(0xf2f2ee);
+  const bx = (x0, x1, y0, y1, z0, z1, m) => put(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), m);
+  const rod = (a, b, r, m, seg = 6) => { const d = new V3().subVectors(b, a), g = new THREE.CylinderGeometry(r, r, d.length(), seg); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d.normalize())); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); put(g, m); };
+  // poutres en I : semelle haute (50 cm, on marche dessus), âme, semelle basse ; bandes jaunes aux extrémités
+  for (const r of CRS.beams) {
+    bx(r.x0, r.x1, HB - .03, HB, r.z0, r.z1, steel); bx(r.x0, r.x1, HB - .22, HB - .19, r.z0, r.z1, steel);
+    if (r.alongZ) bx((r.x0 + r.x1) / 2 - .02, (r.x0 + r.x1) / 2 + .02, HB - .19, HB - .03, r.z0, r.z1, steel); else bx(r.x0, r.x1, HB - .19, HB - .03, (r.z0 + r.z1) / 2 - .02, (r.z0 + r.z1) / 2 + .02, steel);
+    for (const x0 of r.alongZ ? [] : [r.x0 + .9, r.x1 - 1.3]) bx(x0, x0 + .4, HB, HB + .004, r.z0, r.z1, yel);
+    for (const z0 of r.alongZ ? [r.z0 + .9, r.z1 - 1.3] : []) bx(r.x0, r.x1, HB, HB + .004, z0, z0 + .4, yel);
+    const L = r.alongZ ? r.z1 - r.z0 : r.x1 - r.x0;                 // traits blancs au milieu, tous les mètres
+    for (let k = 1.5; k < L - 1.5; k += 1) { if (r.alongZ) bx(r.x0 + .23, r.x1 - .23, HB, HB + .003, r.z0 + k, r.z0 + k + .12, white); else bx(r.x0 + k, r.x0 + k + .12, HB, HB + .003, r.z0 + .23, r.z1 - .23, white); }
+  }
+  // plateformes sur pylônes en treillis, posées sur le toit de l'immeuble en dessous
+  for (const p of CRS.plats) {
+    const base = Math.max(...roofs.filter(r => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1).map(r => r.y1), 0), top = HB - .12, a = .8;
+    bx(p.x0, p.x1, HB - .12, HB, p.z0, p.z1, grate);
+    for (let k = 0; k < 9; k++) bx(p.x0 + .1 + k * .2, p.x0 + .12 + k * .2, HB, HB + .004, p.z0 + .05, p.z1 - .05, dark);
+    bx(p.x0, p.x1, HB, HB + .006, p.z0, p.z0 + .06, yel); bx(p.x0, p.x1, HB, HB + .006, p.z1 - .06, p.z1, yel); bx(p.x0, p.x0 + .06, HB, HB + .006, p.z0, p.z1, yel); bx(p.x1 - .06, p.x1, HB, HB + .006, p.z0, p.z1, yel);
+    const C = [[-a, -a], [a, -a], [a, a], [-a, a]];
+    for (const [cx, cz] of C) { rod(new V3(p.x + cx, base, p.z + cz), new V3(p.x + cx, top, p.z + cz), .07, steel, 8); bx(p.x + cx - .2, p.x + cx + .2, base, base + .05, p.z + cz - .2, p.z + cz + .2, dark); }
+    const n = Math.max(2, Math.round((top - base) / 2.4)), h = (top - base) / n;
+    for (let i = 0; i <= n; i++) for (let k = 0; k < 4; k++) {
+      const [ax, az] = C[k], [cx, cz] = C[(k + 1) % 4], y = base + i * h;
+      if (i > 0) rod(new V3(p.x + ax, y, p.z + az), new V3(p.x + cx, y, p.z + cz), .035, steel);
+      if (i < n) { rod(new V3(p.x + ax, y, p.z + az), new V3(p.x + cx, y + h, p.z + cz), .025, steel); rod(new V3(p.x + cx, y, p.z + cz), new V3(p.x + ax, y + h, p.z + az), .025, steel); }
+    }
+    // feu rouge de balisage en haut du pylône
+    put(new THREE.SphereGeometry(.07, 10, 6).translate(p.x + a, HB - .2, p.z + a), lam(0xff3020, { emissive: 0xff2010, emissiveIntensity: 1 }));
+  }
+  // escalier (marches en caillebotis, limons, rampes) et palier sur poteaux
+  const st = CRS.stair, nS = 7;
+  for (let i = 0; i < nS; i++) { const z = st.z0 + (i + .5) * (st.z1 - st.z0) / nS, y = RT + (i + 1) * (HB - RT) / (nS + .3); bx(st.x0 + .06, st.x1 - .06, y - .04, y, z - .19, z + .19, grate); }
+  for (const x of [st.x0 + .03, st.x1 - .03]) {
+    rod(new V3(x, RT, st.z0 - .1), new V3(x, HB - .05, st.z1), .04, dark);
+    rod(new V3(x, RT + 1, st.z0 - .1), new V3(x, HB + .95, st.z1), .025, rail); rod(new V3(x, RT, st.z0 - .05), new V3(x, RT + 1, st.z0 - .05), .025, rail);
+  }
+  const L0 = CRS.land;
+  bx(L0.x0, L0.x1, HB - .12, HB, L0.z0, L0.z1, grate);
+  for (const [x, z] of [[L0.x0 + .1, L0.z0 + .1], [L0.x1 - .1, L0.z0 + .1], [L0.x0 + .1, L0.z1 - .3], [L0.x1 - .1, L0.z1 - .3]]) rod(new V3(x, RT, z), new V3(x, HB - .12, z), .05, dark);
+  for (const x of [L0.x0 + .03, L0.x1 - .03]) { rod(new V3(x, HB, L0.z0), new V3(x, HB + 1, L0.z0), .025, rail); }
+  bx(L0.x0, L0.x1, HB, HB + .006, L0.z1 - .06, L0.z1, yel);
+  // panneau au pied de l'escalier
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(1.3, .4), tmat(signTex('PARCOURS DES TOITS', '#b4532f', '#ffffff', 1024, 300, 'bold 92px system-ui, sans-serif')));
+  sg.position.set((st.x0 + st.x1) / 2 - 1.0, RT + 1.3, st.z0 + .4); sg.rotation.y = -Math.PI / 2; courseG.add(sg); rod(new V3(sg.position.x + .02, RT, sg.position.z), new V3(sg.position.x + .02, RT + 1.1, sg.position.z), .03, dark);
+  for (const [m, list] of G) courseG.add(new THREE.Mesh(mergeGeometries(list), m));
+  courseG.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false; });
+}
+const onCourseLvl = () => !fall && elev > RT + .3;
+// tomber du parcours : jusqu'au toit ou au sol en dessous
+function floorBelow(x, z) {
+  if (inTowerXZ(x, z, -.3)) return RT;
+  return Math.max(0, ...roofs.filter(r => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && r.y1 < elev).map(r => r.y1));
+}
+function updateCourse() {
+  if (fall || heli.riding || drv.riding || elev < RT - .3) return;
+  const h = courseY(headMap.x, headMap.z, .12);
+  if (h !== null && Math.abs(h - elev) < .5) { if (h !== elev && (elev > RT + .01 || h > RT + .01)) setElev(h); return; }
+  if (elev > RT + .05) { fall = { v: 0, to: floorBelow(headMap.x, headMap.z) }; if (fall.to < RT - 1) whoosh(); }
+  else if (elev > RT) setElev(RT);
+}
 // danger (voile sombre) : en étage hors de la tour, ou dans la gaine sans cabine
 const onRoofLvl = () => Math.abs(elev - RT) < .3;
 const onPlank = (x, z, m = 0) => x > PLANK.x0 && x < PLANK.x1 && z > PLANK.z0 - m && z < PLANK.z1 + m;
 const onPad = (x, z, m = 0) => Math.hypot(x - PAD.cx, z - PAD.cz) < PAD.r - m;
 const onGang = (x, z, m = 0) => x > GANG.x0 - .5 && x < GANG.x1 + .6 && z > GANG.z0 + m && z < GANG.z1 - m;
 const onRoofTop = (x, z) => x > CAP.x0 && x < CAP.x1 && z > CAP.z0 && z < CAP.z1;
-const towerVoid = () => (elev > 1 && !onRoofLvl() && !fall && !heli.riding && !inTowerXZ(headMap.x, headMap.z, -.3)) || (inCabXZ(headMap.x, headMap.z) && Math.abs(el.y - elev) > .6)
+const towerVoid = () => (elev > 1 && !onRoofLvl() && !onCourseLvl() && !fall && !heli.riding && !inTowerXZ(headMap.x, headMap.z, -.3)) || (inCabXZ(headMap.x, headMap.z) && Math.abs(el.y - elev) > .6)
   || (inCabXZ(headMap.x, headMap.z) && el.st === 'moving' && el.y < -.02 && el.y > -1.75);   // la cabine traverse le sol de la rue
 // la chute : sur le toit, hors de la terrasse et de la planche (ou au bout de la planche) → on tombe jusqu'au sol
 let fall = null, valleeT = 0, valMsgT = 0;
@@ -2578,11 +2665,16 @@ function whoosh() {
   const src = actx.createBufferSource(), bp = actx.createBiquadFilter(), g = actx.createGain(); src.buffer = buf; bp.type = 'bandpass'; bp.frequency.setValueAtTime(300, t); bp.frequency.linearRampToValueAtTime(1400, t + 2.5); g.gain.value = .5; src.connect(bp).connect(g).connect(actx.destination); src.start(t);
 }
 function updateFall(dt) {
+  updateCourse();
   if (!fall && !heli.riding && onRoofLvl() && !onRoofTop(headMap.x, headMap.z) && !onPlank(headMap.x, headMap.z, .12) && !onPad(headMap.x, headMap.z, -.2) && !onGang(headMap.x, headMap.z, -.2)) { fall = { v: 0 }; whoosh(); }
   if (!fall) return;
-  fall.v += 9.8 * dt; const y = Math.max(0, elev - fall.v * dt);
+  fall.v += 9.8 * dt; const to = fall.to || 0, y = Math.max(to, elev - fall.v * dt);
   setElev(y);
-  if (y === 0) { fall = null; thud(); fade = .45; }
+  if (y === to) {
+    fall = null; thud();
+    if (to > 1 && to < RT - 1) { teleport(-6.5, -9.6); setElev(RT); fade = 1; }   // tombé sur un toit : retour au pied de l'escalier du parcours
+    else if (to < RT - 1) fade = .45;
+  }
 }
 // 3e étage : la porte s'ouvre sur la vallée (jeu Vallée VR)
 function goVallee() {
@@ -3031,7 +3123,9 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, fal
 function collide(x, z) {
   const r = .25;
   if (Math.abs(x) > 70 || Math.abs(z) > 70) return true;
+  if (onCourseLvl()) return false;                                                       // sur le parcours : on peut en tomber
   if (elev > 1 && !onRoofLvl() && !fall && !inTowerXZ(x, z, .2)) return true;          // en étage : on reste dans la tour
+  if (onRoofLvl()) { const h = courseY(x, z); if (h !== null && h - elev > .45) return true; }   // côtés de l'escalier et du palier
   if (onRoofLvl() && !(onRoofTop(x, z) && x > CAP.x0 + .4 && x < CAP.x1 - .4 && z > CAP.z0 + .4 && z < CAP.z1 - .4) && !onPlank(x, z, -.05) && x < PLANK.x1
       && !onPad(x, z, .4) && !onGang(x, z, .2)) return true; // garde-corps (toit, plateforme, passerelle)
   if (!heli.riding && Math.abs(heli.y - elev) < .6 && (Math.hypot(x - heli.x, z - heli.z) < 1.3 || heliTail(x, z))) return true;   // l'hélicoptère posé
@@ -3357,7 +3451,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { ugB, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
