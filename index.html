@@ -92,7 +92,7 @@ li{margin:4px 0}
     <p class="small">Votre contact reçoit le lien : il l'ouvre une fois avec internet (le jeu s'enregistre sur son téléphone), puis il peut jouer sans connexion.</p>
     <button id="inst" hidden>Installer sur l'écran d'accueil</button>
   </details>
-  <p class="small" id="ver">Version 64 · −2 : variateur de lumière près de l’ascenseur</p>
+  <p class="small" id="ver">Version 65 · sons d’ambiance</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1869,6 +1869,124 @@ function rainSound(level) {
   if (rainSnd) rainSnd.g.gain.setTargetAtTime(level * .16, actx.currentTime, .5);
 }
 // état courant (suit en douceur les réglages)
+/* ---------- Sons d'ambiance (tous synthétisés, rien à télécharger) : ils changent selon l'endroit ----------
+   rue : rumeur de la ville, oiseaux le jour, klaxons et sirènes au loin ; toit et parcours : vent qui forcit avec la hauteur ;
+   −1 : ventilation, néons, portières et bips au loin, avec écho ; −2 : gouttes, bourdonnement, coups métalliques, rats, feu qui crépite. */
+const AMB = { on: false, next: {} };
+function ambInit() {
+  const A = actx, sr = A.sampleRate;
+  const noise = (sec, brown) => { const n = sr * sec, b = A.createBuffer(1, n, sr), d = b.getChannelData(0); let l = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (brown) { l = (l + .02 * w) / 1.02; d[i] = l * 3.5; } else d[i] = w; } return b; };
+  AMB.white = noise(3, false); AMB.brown = noise(4, true);
+  AMB.bus = A.createGain(); AMB.bus.gain.value = 0; AMB.bus.connect(A.destination);
+  // réverbération (réponse impulsionnelle générée) : beaucoup sous terre, un peu dans la rue
+  const ir = A.createBuffer(2, sr * 2.8, sr);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3.2); }
+  AMB.verb = A.createConvolver(); AMB.verb.buffer = ir; AMB.wet = A.createGain(); AMB.wet.gain.value = .1; AMB.verb.connect(AMB.wet).connect(AMB.bus);
+  AMB.dry = A.createGain(); AMB.dry.connect(AMB.bus);
+  const bed = (buf, type, f, q, rate = 1) => { const src = A.createBufferSource(), fl = A.createBiquadFilter(), g = A.createGain(); src.buffer = buf; src.loop = true; src.playbackRate.value = rate; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; src.connect(fl).connect(g).connect(AMB.dry); src.start(); return { g, fl, src }; };
+  AMB.city = bed(AMB.brown, 'lowpass', 420, .5);                 // rumeur de la circulation
+  AMB.city2 = bed(AMB.white, 'bandpass', 900, .7, .8);            // souffle lointain
+  AMB.wind = bed(AMB.white, 'bandpass', 420, 1.2, .6);            // vent (fréquence et force varient)
+  AMB.vent = bed(AMB.brown, 'lowpass', 160, .8);                  // ventilation des sous-sols
+  AMB.fire = bed(AMB.brown, 'lowpass', 700, .6, 1.3);             // souffle du feu
+  const tone = (f, type, gain) => { const o = A.createOscillator(), g = A.createGain(); o.type = type; o.frequency.value = f; g.gain.value = 0; o.connect(g).connect(AMB.dry); o.start(); return { o, g, k: gain }; };
+  AMB.hum = [tone(50, 'sine', 1), tone(100, 'sine', .5)];         // transformateur, gaines
+  AMB.buzz = (() => { const o = A.createOscillator(), bp = A.createBiquadFilter(), g = A.createGain(); o.type = 'sawtooth'; o.frequency.value = 100; bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 3; g.gain.value = 0; o.connect(bp).connect(g).connect(AMB.dry); o.start(); return { g }; })();   // néons
+  AMB.on = true;
+}
+// petits sons ponctuels : envoyés à gauche ou à droite, avec ou sans écho
+function ambOut(pan, wet) {
+  const A = actx, p = A.createStereoPanner(), g = A.createGain(); p.pan.value = pan; g.gain.value = 1; p.connect(g); g.connect(AMB.dry);
+  if (wet) { const w = A.createGain(); w.gain.value = wet; g.connect(w).connect(AMB.verb); }
+  return p;
+}
+const rp = () => Math.random() * 1.6 - .8;
+function ambDrip(t) {   // goutte d'eau : petit « plic » dont la note descend
+  const A = actx, o = A.createOscillator(), g = A.createGain(), f = 900 + Math.random() * 1400; o.type = 'sine';
+  o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * .45, t + .07);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.09 * (.4 + Math.random() * .6), t + .004); g.gain.exponentialRampToValueAtTime(.0001, t + .12);
+  o.connect(g).connect(ambOut(rp(), 1.4)); o.start(t); o.stop(t + .15);
+}
+function ambClang(t, big) {   // coup métallique au loin (tuyau, porte) : partiels inharmoniques
+  const A = actx, out = ambOut(rp(), 2.2), f0 = (big ? 90 : 160) * (1 + Math.random() * .5);
+  for (const [k, a] of [[1, .05], [2.76, .03], [5.4, .018], [8.9, .01]]) {
+    const o = A.createOscillator(), g = A.createGain(); o.frequency.value = f0 * k; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(a, t + .005); g.gain.exponentialRampToValueAtTime(.0001, t + (big ? 2.2 : 1.2) / Math.sqrt(k));
+    o.connect(g).connect(out); o.start(t); o.stop(t + 2.5);
+  }
+  ambNoise(t, .06, 'lowpass', 900, .05, out);
+}
+function ambNoise(t, dur, type, f, gain, out, q = .7) {
+  const A = actx, src = A.createBufferSource(), fl = A.createBiquadFilter(), g = A.createGain(); src.buffer = AMB.white; fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + .005); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  src.connect(fl).connect(g).connect(out); src.start(t, Math.random() * 2); src.stop(t + dur + .05);
+}
+function ambSqueak(t) {   // rat : couinements aigus
+  const A = actx, out = ambOut(rp(), .6);
+  for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i++) {
+    const o = A.createOscillator(), g = A.createGain(), u = t + i * (.09 + Math.random() * .06), f = 3200 + Math.random() * 1500; o.type = 'triangle';
+    o.frequency.setValueAtTime(f, u); o.frequency.linearRampToValueAtTime(f * 1.25, u + .04); o.frequency.linearRampToValueAtTime(f * .9, u + .07);
+    g.gain.setValueAtTime(.0001, u); g.gain.exponentialRampToValueAtTime(.025, u + .01); g.gain.exponentialRampToValueAtTime(.0001, u + .08); o.connect(g).connect(out); o.start(u); o.stop(u + .1);
+  }
+}
+function ambBird(t) {   // oiseau : suite de petits sifflements glissés
+  const A = actx, out = ambOut(rp(), .15), n = 2 + Math.floor(Math.random() * 5), f = 2600 + Math.random() * 1800, sp = .08 + Math.random() * .06;
+  for (let i = 0; i < n; i++) {
+    const o = A.createOscillator(), g = A.createGain(), u = t + i * sp; o.type = 'sine';
+    o.frequency.setValueAtTime(f * (1 + .15 * Math.sin(i * 1.7)), u); o.frequency.exponentialRampToValueAtTime(f * (Math.random() < .5 ? 1.35 : .75), u + sp * .7);
+    g.gain.setValueAtTime(.0001, u); g.gain.exponentialRampToValueAtTime(.022, u + .01); g.gain.exponentialRampToValueAtTime(.0001, u + sp * .8); o.connect(g).connect(out); o.start(u); o.stop(u + sp);
+  }
+}
+function ambHorn(t) {   // klaxon au loin
+  const A = actx, out = ambOut(rp(), .5), lp = A.createBiquadFilter(), g = A.createGain(), d = .25 + Math.random() * .5; lp.type = 'lowpass'; lp.frequency.value = 900;
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.025, t + .02); g.gain.setValueAtTime(.025, t + d); g.gain.exponentialRampToValueAtTime(.0001, t + d + .08); lp.connect(g).connect(out);
+  for (const f of [392, 494]) { const o = A.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f * (.9 + Math.random() * .2); o.connect(lp); o.start(t); o.stop(t + d + .1); }
+}
+function ambSiren(t) {   // sirène lointaine (pin-pon)
+  const A = actx, out = ambOut(rp(), .8), o = A.createOscillator(), lp = A.createBiquadFilter(), g = A.createGain(); o.type = 'triangle'; lp.type = 'lowpass'; lp.frequency.value = 1500;
+  for (let i = 0; i < 8; i++) o.frequency.setValueAtTime(i % 2 ? 588 : 440, t + i * .45);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.012, t + 1.2); g.gain.setValueAtTime(.012, t + 2.4); g.gain.exponentialRampToValueAtTime(.0001, t + 3.6);
+  o.connect(lp).connect(g).connect(out); o.start(t); o.stop(t + 3.7);
+}
+function ambDoor(t) {   // portière qui claque au loin, parfois suivie du bip de verrouillage
+  const out = ambOut(rp(), 1.6); ambNoise(t, .18, 'lowpass', 300, .12, out); ambNoise(t, .05, 'bandpass', 1800, .03, out, 2);
+  if (Math.random() < .5) for (const [d, f] of [[.7, 1900], [.85, 1900]]) { const A = actx, o = A.createOscillator(), g = A.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(.0001, t + d); g.gain.exponentialRampToValueAtTime(.008, t + d + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d + .09); o.connect(g).connect(out); o.start(t + d); o.stop(t + d + .1); }
+}
+function ambCrackle(t, k) {   // crépitement du feu
+  const out = ambOut(rp() * .5, .2); for (let i = 0; i < 3; i++) ambNoise(t + Math.random() * .25, .02 + Math.random() * .03, 'highpass', 1500 + Math.random() * 2500, .05 * k * (.3 + Math.random()), out);
+}
+// réglage continu, appelé à chaque image (fin de updateEnv)
+function ambience() {
+  if (!actx) return; if (!AMB.on) ambInit();
+  const t = actx.currentTime, T = (g, v, tc = .8) => g.gain.setTargetAtTime(v, t, tc);
+  const l = ugLevel(), menu = mode === 'menu', hi = Math.max(0, elev - 1), course = onCourseLvl(), indoor = !l && elev > 1 && !onRoofLvl() && !course && inTowerXZ(headMap.x, headMap.z);
+  T(AMB.bus, menu ? 0 : 1, .5);
+  const day = Math.min(1, Math.max(0, (ENV.day - .2) / .4)), dim = l === -2 ? ugDim() : 1;
+  // rue et hauteurs
+  const cityK = l ? 0 : (indoor ? .25 : 1) * (.55 + .45 * day) / (1 + hi / 25);
+  T(AMB.city.g, .16 * cityK); T(AMB.city2.g, .025 * cityK);
+  const windK = l ? 0 : indoor ? .05 : Math.min(1, .08 + hi / 30) * (course ? 1.5 : 1) * (1 + ENV.cloud * .5);
+  const gust = .6 + .4 * Math.sin(t * .23) * Math.sin(t * .61 + 1) + .2 * Math.sin(t * 1.7);
+  T(AMB.wind.g, .09 * windK * Math.max(.2, gust), .3); AMB.wind.fl.frequency.setTargetAtTime(300 + 260 * gust, t, .5);
+  // sous-sols
+  T(AMB.vent.g, l === -1 ? .1 : l === -2 ? .07 : indoor ? .02 : 0);
+  for (const h of AMB.hum) T(h.g, (l === -1 ? .012 : l === -2 ? .018 : indoor ? .004 : 0) * h.k);
+  T(AMB.buzz.g, l === -1 ? .0035 : l === -2 ? .004 * (.3 + .7 * dim) * (Math.random() < .03 ? 0 : 1) : 0, .05);
+  T(AMB.wet, l ? (l === -2 ? .55 : .4) : .08);
+  // feu du −2 : plus fort quand on s'en approche
+  let fk = 0; const B = ugB[-2];
+  if (l === -2 && B) for (const f of B.fx.fires) fk = Math.max(fk, 1 / (1 + Math.hypot(headMap.x - f.position.x, headMap.z - f.position.z) ** 2 / 4));
+  T(AMB.fire.g, .14 * fk, .3);
+  // sons ponctuels
+  const N = AMB.next, due = (k, a, b) => { if (N[k] === undefined) N[k] = t + a + Math.random() * (b - a); if (t < N[k]) return false; N[k] = t + a + Math.random() * (b - a); return true; };
+  if (menu) return;
+  if (l === -2) { if (due('drip', .4, 2.6)) ambDrip(t + .05); if (due('clang', 12, 35)) ambClang(t + .05, Math.random() < .4); if (due('rat', 15, 45)) ambSqueak(t + .05); if (fk > .05 && due('crack', .08, .5)) ambCrackle(t + .02, fk); }
+  else if (l === -1) { if (due('door', 12, 35)) ambDoor(t + .05); if (due('drip1', 4, 14)) ambDrip(t + .05); if (due('clang1', 30, 70)) ambClang(t + .05, true); }
+  else if (!indoor) {
+    if (day > .5 && ENV.rain < .3 && hi < 15 && due('bird', 2.5, 9)) ambBird(t + .05);
+    if (hi < 20 && due('horn', 20, 55)) ambHorn(t + .05);
+    if (due('siren', 70, 160)) ambSiren(t + .05);
+  }
+}
 const ENV = { day: S.clarte / 100, cloud: 0, rain: 0, snow: 0 };
 const C_DAY = [new THREE.Color('#3f78c4'), new THREE.Color('#c9d9e4')], C_GREY = [new THREE.Color('#7f8b97'), new THREE.Color('#b4bdc5')], C_NIGHT = [new THREE.Color('#03060f'), new THREE.Color('#141c2a')], C_DUSK = new THREE.Color('#f0a56a');
 const _c1 = new THREE.Color(), _c2 = new THREE.Color();
@@ -1908,7 +2026,7 @@ function updateEnv(dt) {
   rain.visible = ENV.rain > .02; rainM.opacity = .45 * ENV.rain;
   snow.visible = ENV.snow > .02; snowM.opacity = .95 * ENV.snow;
   if (rain.visible || snow.visible) updatePrecip(dt);
-  rainSound(mode === 'menu' || elev < -1 ? 0 : ENV.rain);
+  rainSound(mode === 'menu' || elev < -1 ? 0 : ENV.rain); ambience();
   ugEnv();
 }
 
@@ -3468,7 +3586,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { AMB, amb: () => ({ on: AMB.on, ctx: actx && actx.state, g: AMB.on ? { city: +AMB.city.g.gain.value.toFixed(3), wind: +AMB.wind.g.gain.value.toFixed(3), vent: +AMB.vent.g.gain.value.toFixed(3), fire: +AMB.fire.g.gain.value.toFixed(3), wet: +AMB.wet.gain.value.toFixed(2), bus: +AMB.bus.gain.value.toFixed(2) } : null, next: Object.fromEntries(Object.entries(AMB.next).map(([k, v]) => [k, +(v - actx.currentTime).toFixed(1)])) }), veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {

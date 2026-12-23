@@ -1,7 +1,7 @@
 // Quartier VR : tout le jeu est gardé sur le téléphone pour jouer hors connexion.
 // La page (index.html) est reprise sur le réseau quand il y en a (mises à jour), sinon depuis le téléphone ;
 // les autres fichiers (noms versionnés) viennent du téléphone dès qu'ils y sont.
-const V = 'quartier-v64';
+const V = 'quartier-v65';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png',
   'ville_v11.glb', 'ville_lumiere_v11.jpg', 'helico_v3.glb', 'mains_pistolet_v1.glb',
