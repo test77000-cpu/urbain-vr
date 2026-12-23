@@ -61,3 +61,27 @@ python personnages.py ../personnages_v2.glb
 python habitacle.py ../habitacle_v2.glb
 python arbres.py ../arbres_v1.glb
 ```
+
+## Sous-sols de la tour (−1 parking, −2 sous-sol)
+
+`sous_sols.py` modélise chaque niveau entièrement dans Blender et calcule son éclairage (Cycles) :
+
+- **−1, parking** : poteaux à bandes jaunes et noires avec leur repère (A1…B6), poutres, gaine de ventilation, tuyaux de sprinklers, chemins de câbles,
+  marquages au sol (places numérotées, flèches, STOP, passage piéton, zone hachurée devant l'ascenseur), butées, taches d'huile, néons,
+  panneaux lumineux, portes d'issue de secours, robinets d'incendie, caisse automatique, rampe de sortie fermée par un rideau métallique et une barrière.
+  Les voitures garées servent de volumes d'ombre pendant le calcul ; la page les dessine ensuite à leur place.
+- **−2, sous-sol** : même plan que le quartier ; murs en parpaings écaillés, sol sale avec flaques, plafond taché, tuyaux rouillés, câbles qui pendent,
+  néons jaunâtres (certains morts, un qui clignote), tags et fresque, tentes igloo, matelas et bâches posés par simulation de tissu, chariots,
+  poubelles (dont renversées), sacs, cartons, palettes, fût où brûle un feu (flammes animées par la page), lanternes, bougies, corde à linge, rats, gravats, portes rouillées.
+
+Les grandes surfaces reçoivent l'éclairage dans une image (2ᵉ jeu d'UV), les accessoires dans les couleurs de sommets ; les décalcomanies
+(tags, marquages, flaques…) reprennent l'éclairage de la surface sous elles. Les textures sont dessinées par `sous_sols_textures.py`
+(`python sous_sols_textures.py planche.jpg` en montre une planche). Les obstacles, les voitures et les feux sont rangés dans les « extras » du .glb.
+
+```
+python sous_sols.py m1 ../sous_sol_m1_v1.glb ../sous_sol_m1_lumiere_v1.jpg 4096 96
+python sous_sols.py m2 ../sous_sol_m2_v1.glb ../sous_sol_m2_lumiere_v1.jpg 4096 96
+```
+
+Environ 20 à 40 minutes par niveau sur 4 cœurs (un essai rapide : `1024 8`). Après une modification, passer `UG_BAKE` à la version suivante dans `index.html`
+et renommer les fichiers (et la liste `FILES` de `sw.js`). L'exposition de chaque niveau se règle avec `UG_EXPO` dans `index.html`.
