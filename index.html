@@ -92,7 +92,7 @@ li{margin:4px 0}
     <p class="small">Votre contact reçoit le lien : il l'ouvre une fois avec internet (le jeu s'enregistre sur son téléphone), puis il peut jouer sans connexion.</p>
     <button id="inst" hidden>Installer sur l'écran d'accueil</button>
   </details>
-  <p class="small" id="ver">Version 61 · sous-sols refaits dans Blender (lumière précalculée)</p>
+  <p class="small" id="ver">Version 62 · −2 : les ruelles ne sont plus bouchées</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1415,7 +1415,7 @@ function ugEnv() {
 }
 /* Sous-sols modélisés et éclairés dans Blender (blender/sous_sols.py) : sous_sol_m1/m2_<UG_BAKE>.glb + image d'éclairage.
    Chargés après le démarrage ; ils remplacent la version dessinée ci-dessus (gardée si le chargement échoue). */
-const UG_BAKE = 'v1';
+const UG_BAKE = { m1: 'v1', m2: 'v2' };   // version des fichiers de chaque niveau
 const UG_EXPO = { '-1': 1.55, '-2': 1.9 };   // exposition de l'éclairage précalculé, par niveau
 const ugB = { '-1': null, '-2': null };
 const ugUrl = n => (window.__F && window.__F[n]) || n;
@@ -1425,7 +1425,7 @@ const flameT = tex(64, 128, g => {
 }, false);
 function ugLoad(l) {
   const n = l === -1 ? 'm1' : 'm2';
-  return Promise.all([new GLTFLoader().loadAsync(ugUrl(`sous_sol_${n}_${UG_BAKE}.glb`)), new THREE.TextureLoader().loadAsync(ugUrl(`sous_sol_${n}_lumiere_${UG_BAKE}.jpg`))]).then(([gl, lm]) => {
+  return Promise.all([new GLTFLoader().loadAsync(ugUrl(`sous_sol_${n}_${UG_BAKE[n]}.glb`)), new THREE.TextureLoader().loadAsync(ugUrl(`sous_sol_${n}_lumiere_${UG_BAKE[n]}.jpg`))]).then(([gl, lm]) => {
     lm.flipY = false; lm.colorSpace = THREE.SRGBColorSpace; lm.channel = 1; lm.anisotropy = maxAniso;
     const X = JSON.parse(gl.scene.userData.ug || '{}'), lit = [], cache = new Map();
     gl.scene.traverse(o => {

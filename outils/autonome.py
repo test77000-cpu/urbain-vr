@@ -25,8 +25,8 @@ for f in ('archivo-latin', 'archivo-latin-ext'):
     s = s.replace(f"url(lib/fonts/{f}.woff2)", f"url(data:font/woff2;base64,{b64('lib/fonts/' + f + '.woff2')})")
 s = re.sub(r'<link rel="(manifest|icon|apple-touch-icon)"[^>]*>\n', '', s)
 EXTRA = re.findall(r"loadAsync\('((?:personnages|habitacle|arbres)_v\d+\.glb)'\)", s)
-UG = re.search(r"const UG_BAKE = '(v\d+)'", s).group(1)
-UGF = {f'sous_sol_{n}_{UG}.glb': 'model/gltf-binary' for n in ('m1', 'm2')} | {f'sous_sol_{n}_lumiere_{UG}.jpg': 'image/jpeg' for n in ('m1', 'm2')}
+UG = dict(re.findall(r"(m\d): '(v\d+)'", re.search(r"const UG_BAKE = \{([^}]*)\}", s).group(1)))
+UGF = {f'sous_sol_{n}_{v}.glb': 'model/gltf-binary' for n, v in UG.items()} | {f'sous_sol_{n}_lumiere_{v}.jpg': 'image/jpeg' for n, v in UG.items()}
 files = {**UGF, f'ville_{BAKE}.glb': 'model/gltf-binary', f'ville_lumiere_{BAKE}.jpg': 'image/jpeg', HELI: 'model/gltf-binary', HANDS: 'model/gltf-binary', **{n: 'model/gltf-binary' for n in EXTRA}}
 blobs = '<script>window.__F={};' + ''.join(
     f"window.__F[{json.dumps(n)}]=URL.createObjectURL(new Blob([Uint8Array.from(atob(document.getElementById({json.dumps('f-' + n)}).textContent),c=>c.charCodeAt(0))],{{type:{json.dumps(t)}}}));"

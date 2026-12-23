@@ -666,7 +666,7 @@ def build_m2():
     # --- le campement ---
     fires = []
     TENTS = [(-11.2, -3.2, 0, (60, 92, 120)), (-8.3, -3.3, .25, (92, 108, 58)), (8.6, 3.2, math.pi, (150, 80, 40)), (11.3, 3.4, math.pi + .2, (110, 64, 96)),
-             (-3.3, 10.9, math.pi / 2, (70, 110, 110)), (3.3, -11.6, -math.pi / 2, (130, 120, 60)), (13.6, 13.3, -2.6, (60, 70, 110))]
+             (-3.3, 10.9, math.pi / 2, (70, 110, 110)), (3.3, -10.6, -math.pi / 2, (130, 120, 60)), (-3.3, -11.0, math.pi / 2, (60, 70, 110))]
     tent_mats = {}
     for i, (x, z, ry, col) in enumerate(TENTS):
         tent(x, z, ry, col, i, tent_mats)
@@ -690,25 +690,25 @@ def build_m2():
     for (x, z, ry) in [(2.5, -1.6, .4), (.4, -2.0, -.3), (1.9, .1, 1.1)]:
         crate(x, z, ry, m_wood)
     pallet_stack(-12.2, 3.6, .1, m_wood, 4); solid(-12.9, -11.5, 3.0, 4.2)
-    pallet_stack(12.0, -3.7, 1.57, m_wood, 2)
+    pallet_stack(12.0, -3.7, 1.57, m_wood, 2); solid(11.5, 12.5, -4.4, -3.0)
     m_lant = material('emit_lanterne', color=(1, .7, .35), emit=(1, .65, .3), strength=6)
     for (x, y, z) in [(-9.7, .02, -2.4), (9.9, .02, 2.2), (-2.3, .02, 10.2), (12.3, .02, 3.1)]:
         lantern(x, y, z, m_lant, m_dark)
     # cartons, couchages en carton, poubelles, sacs, détritus
-    for (x, z, ry) in [(-13.3, -3.3, .4), (-12.7, -1.4, 0), (8.2, 3.9, 1.2), (3.9, -12.9, 0), (-9.4, 9.2, .5), (13.8, -6.0, .3), (-3.9, 5.6, .9), (4.0, 6.4, .2)]:
+    for (x, z, ry) in [(-13.3, -3.3, .4), (-12.7, -1.4, 0), (8.2, 3.9, 1.2), (1.2, -14.2, 0), (-11.0, 9.25, .5), (14.25, -6.4, .3), (-3.9, 5.6, .9), (4.0, 6.4, .2)]:
         cardbox(x, z, ry, m_cart if R.random() < .5 else m_cart2)
     for (x, z, ry) in [(-7.4, -2.6, .1), (10.0, 1.8, 1.3), (-2.4, 8.9, .2), (4.0, -9.0, 1.57)]:
         box(-.5, .5, 0, .012, -.7, .7, m_cart2, M=TR(x, 0, z, ry), ts=1)
     m_bag = [material('sac_noir', T.plastique_noir(G)), material('sac_gris', T.plastique_noir(G, col=(70, 72, 74))), material('sac_vert', T.plastique_noir(G, col=(36, 58, 34)))]
-    for (x, z, n, sp) in [(-5.1, -3.9, 4, .5), (-3.7, 13.4, 6, .7), (3.8, -13.5, 7, .7), (-13.5, 13.5, 8, .8), (13.5, -5.0, 5, .6), (-8.5, 7.9, 3, .4), (8.5, 11.8, 4, .5),
-                          (-4.0, 5.0, 4, .4), (4.1, -5.7, 3, .4), (-12.0, 8.8, 4, .4), (12.0, 13.9, 5, .6), (-1.0, 14.0, 4, .6)]:
+    for (x, z, n, sp) in [(-5.1, -3.9, 4, .5), (-2.6, 13.9, 6, .6), (2.8, -13.9, 6, .6), (-14.0, 14.0, 5, .4), (14.2, -5.0, 4, .35), (-8.0, 7.75, 3, .3), (9.2, 11.8, 3, .25),
+                          (-4.0, 5.0, 4, .4), (4.1, -5.7, 3, .4), (-6.0, 9.3, 3, .3), (12.0, 14.2, 4, .5), (-1.0, 14.0, 4, .6)]:
         bag_pile(x, z, n, sp, m_bag)
     m_binG = material('poubelle_verte', T.peinture(G, (44, 90, 66), k=.35)); m_binY = material('poubelle_jaune', T.peinture(G, (196, 160, 50), k=.35))
     for (x, z, ry, m, down) in [(-4.0, 6.3, math.pi / 2, m_binG, False), (4.0, -4.9, -math.pi / 2, m_binY, False), (-12.0, 7.9, 0, m_binG, False), (13.9, 1.8, -math.pi / 2, m_binG, False),
-                                (4.0, 13.9, math.pi, m_binY, False), (-1.6, -3.9, .3, m_binG, True), (11.2, -13.9, 2.0, m_binG, True)]:
+                                (4.0, 13.9, math.pi, m_binY, False), (-1.6, -3.9, .3, m_binG, True), (6.5, -3.9, 0, m_binG, True)]:
         wheelie(x, z, ry, m, m_dark, down, m_bag)
     # flaques (sous les fuites), auréoles, papiers et canettes
-    for (x, z, r) in [(-2, 3, 1.3), (2.5, -7, .9), (9, -1.5, 1.6), (-10, 1, 1.1), (1, 11, 1.2), (13.5, -3, .8), (-8.5, 9, .9), (-3.4, -10.5, .8), (-13.6, -10, .9), (6, 13.5, .9)]:
+    for (x, z, r) in [(-2, 3, 1.3), (2.5, -7, .9), (9, -1.5, 1.6), (-10, 1, 1.1), (1, 11, 1.2), (13.5, -3, .8), (-8.5, 9, .9), (-1.2, -10.5, .8), (-13.6, -10, .9), (6, 13.5, .9)]:
         floor_decal(x, z, r * 2 * R.uniform(1, 1.5), r * 2, R.random() * 6, m_puddle, y=.003)
     for k in range(18):
         floor_decal(R.uniform(-14, 14), R.choice([R.uniform(-4, 4), R.uniform(12.6, 14.5), R.uniform(-14.5, -12.6)]), R.uniform(.8, 2), R.uniform(.8, 2), R.random() * 6, m_stain, y=.002)
@@ -730,10 +730,10 @@ def build_m2():
     # gravats dans un coin, morceaux de mur tombés
     m_conc = material('beton_casse', T.beton(G, 512, (120, 116, 108)))
     for k in range(26):
-        x, z = -13.6 + R.uniform(-.9, .9), -13.4 + R.uniform(-1.2, 1.2)
+        x, z = -6.25 + R.uniform(-.9, .9), 4.05 + R.uniform(-.35, .35)
         s = R.uniform(.08, .3)
         box(-s, s, 0, s * R.uniform(.5, 1.2), -s * .8, s * .8, m_conc, M=TR(x, 0, z, R.random() * 6, R.uniform(-.3, .3), R.uniform(-.3, .3)), ts=.5, cat='vbake')
-    solid(-14.7, -12.6, -14.7, -12.2)
+    solid(-7.4, -5.1, 3.4, 4.5)
     # portes rouillées, sortie de secours
     doors = [(5.4, -SW, 0, 1, 'LOCAL TECHNIQUE'), (-E, -1.5, 1, 0, 'DANGER'), (-8.0, SW, 0, -1, 'CAVE 12'), (H, 9.0, 1, 0, 'ÉLECTRICITÉ')]
     for (x, z, nx, nz, txt) in doors:

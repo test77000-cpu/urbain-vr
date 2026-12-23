@@ -80,8 +80,8 @@ Les grandes surfaces reçoivent l'éclairage dans une image (2ᵉ jeu d'UV), les
 
 ```
 python sous_sols.py m1 ../sous_sol_m1_v1.glb ../sous_sol_m1_lumiere_v1.jpg 4096 96
-python sous_sols.py m2 ../sous_sol_m2_v1.glb ../sous_sol_m2_lumiere_v1.jpg 4096 96
+python sous_sols.py m2 ../sous_sol_m2_v2.glb ../sous_sol_m2_lumiere_v2.jpg 4096 96
 ```
 
-Environ 20 à 40 minutes par niveau sur 4 cœurs (un essai rapide : `1024 8`). Après une modification, passer `UG_BAKE` à la version suivante dans `index.html`
+Environ 20 à 40 minutes par niveau sur 4 cœurs (un essai rapide : `1024 8`). Garder les ruelles libres : au moins 1 m de passage entre les objets. Après une modification, passer la version du niveau dans `UG_BAKE` (`index.html`) à la suivante
 et renommer les fichiers (et la liste `FILES` de `sw.js`). L'exposition de chaque niveau se règle avec `UG_EXPO` dans `index.html`.
