@@ -92,7 +92,7 @@ li{margin:4px 0}
     <p class="small">Votre contact reçoit le lien : il l'ouvre une fois avec internet (le jeu s'enregistre sur son téléphone), puis il peut jouer sans connexion.</p>
     <button id="inst" hidden>Installer sur l'écran d'accueil</button>
   </details>
-  <p class="small" id="ver">Version 59 · regarder un bouton 1,5 s le valide (jouer sans les mains)</p>
+  <p class="small" id="ver">Version 60 · ascenseur : parking au −1, sous-sol glauque au −2</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -330,7 +330,7 @@ function obj(geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) 
   add(g, mat);
 }
 const blk = (x0, x1, y0, y1, z0, z1, mat) => { for (const [a, b] of cut(x0, x1)) for (const [c, d] of cut(z0, z1)) obj(UB, mat, (a + b) / 2, (y0 + y1) / 2, (c + d) / 2, b - a, y1 - y0, d - c); };
-const solids = [], roofs = [], facades = [];   // roofs : dessus des immeubles (pour l'hélicoptère) ; facades : pour les balcons et les fenêtres éclairées
+const solids = [], roofs = [], facades = [], ugSolids = { '-1': [], '-2': [] };   // roofs : dessus des immeubles (pour l'hélicoptère) ; facades : pour les balcons et les fenêtres éclairées
 const solid = (x0, x1, z0, z1, y1 = 99) => solids.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), y1 });
 
 function quad(P, N, U, a, b, c, d, n, ua, ub, uc, ud) {
@@ -570,7 +570,8 @@ function building(x0, x1, z0, z1, floors, st, o = {}) {
 building(-H, -SW, -H, -SW, 10, TOWER, { noGround: true, noSolid: true, noCap: true });
 // La tour se visite : porte d'entrée sur la rue (façade est), hall, ascenseur, 10 étages vitrés
 const TW = { x0: -H, x1: -SW, z0: -H, z1: -SW, d0: -9.1, d1: -7.9, dh: 2.5 };
-const lvl = n => n === 0 ? 0 : n === 11 ? GH + 10 * FH + .4 : GH + (n - 1) * FH + .1;   // hauteur du plancher de l'étage n (11 = le toit)
+const lvl = n => n < 0 ? n * 3.2 : n === 0 ? 0 : n === 11 ? GH + 10 * FH + .4 : GH + (n - 1) * FH + .1;   // hauteur du plancher de l'étage n (11 = le toit ; −1 et −2 : sous-sols)
+const FLOORS = Array.from({ length: 14 }, (_, i) => i - 2);
 // toit-terrasse : dalle percée pour l'ascenseur, gravier, garde-corps (ouvert à l'est pour la planche) et planche de 2 m au-dessus du vide
 const RT = lvl(11), CAP = { x0: -H - .22, x1: -SW + .22, z0: -H - .22, z1: -SW + .22 };
 const PLANK = { x0: -SW - .9, x1: CAP.x1 + 2, z0: -8.73, z1: -8.27 };
@@ -814,7 +815,7 @@ tParts = new Map();
   const holed = (y, fn) => { fn(x0, x1, z0, SHAFT.z0, y); fn(x0, x1, SHAFT.z1, z1, y); fn(x0, SHAFT.x0, SHAFT.z0, SHAFT.z1, y); fn(SHAFT.x1, x1, SHAFT.z0, SHAFT.z1, y); };
   // hall
   inner(0, GH - .14, lobbyIn, 2, 0, true);
-  add(flat(x0, x1, z0, z1, .012, 1.6), tmat(slabT, { polygonOffset: true, polygonOffsetFactor: -3 }));
+  { const m = tmat(slabT, { polygonOffset: true, polygonOffsetFactor: -3 }); holed(.012, (a, b, c, d, yy) => add(flat(a, b, c, d, yy, 1.6), m)); }   // percé : la cabine descend aux sous-sols
   for (let n = 1; n <= 10; n++) {
     const y = lvl(n);
     inner(y - .1, y + FH - .1, winIn, 3, .5);
@@ -827,16 +828,17 @@ tParts = new Map();
   }
   // gaine d'ascenseur (ouverte à chaque étage côté est)
   const KT = RT + 2.75;   // haut de l'édicule d'ascenseur sur le toit
-  blk(SHAFT.x0, SHAFT.c0, 0, KT, SHAFT.z0, SHAFT.z1, shaftM); blk(SHAFT.c0, SHAFT.c1, 0, KT, SHAFT.z0, SHAFT.c0, shaftM); blk(SHAFT.c0, SHAFT.c1, 0, KT, SHAFT.c1, SHAFT.z1, shaftM);
-  blk(SHAFT.c1, SHAFT.x1, 0, KT, SHAFT.z0, SHAFT.door0, shaftM); blk(SHAFT.c1, SHAFT.x1, 0, KT, SHAFT.door1, SHAFT.z1, shaftM);
+  blk(SHAFT.x0, SHAFT.c0, lvl(-2) - .1, KT, SHAFT.z0, SHAFT.z1, shaftM); blk(SHAFT.c0, SHAFT.c1, lvl(-2) - .1, KT, SHAFT.z0, SHAFT.c0, shaftM); blk(SHAFT.c0, SHAFT.c1, lvl(-2) - .1, KT, SHAFT.c1, SHAFT.z1, shaftM);
+  blk(SHAFT.c1, SHAFT.x1, lvl(-2) - .1, KT, SHAFT.z0, SHAFT.door0, shaftM); blk(SHAFT.c1, SHAFT.x1, lvl(-2) - .1, KT, SHAFT.door1, SHAFT.z1, shaftM);
   blk(SHAFT.x0 - .12, SHAFT.x1 + .12, KT, KT + .15, SHAFT.z0 - .12, SHAFT.z1 + .12, lam(0x6d7378));
   const steel = lam(0x9aa2a8);
-  for (let n = 0; n <= 11; n++) {
+  for (const n of FLOORS) {
     const y = lvl(n), top = n === 11 ? KT : lvl(n + 1);
+    blk(SHAFT.c1, SHAFT.x1 + .04, y - .06, y + .015, SHAFT.door0, SHAFT.door1, steel);   // seuil
     blk(SHAFT.c1, SHAFT.x1, y + 2.25, top, SHAFT.door0, SHAFT.door1, shaftM);
     blk(SHAFT.x1, SHAFT.x1 + .04, y, y + 2.33, SHAFT.door0 - .08, SHAFT.door0, steel); blk(SHAFT.x1, SHAFT.x1 + .04, y, y + 2.33, SHAFT.door1, SHAFT.door1 + .08, steel);
     blk(SHAFT.x1, SHAFT.x1 + .04, y + 2.25, y + 2.33, SHAFT.door0, SHAFT.door1, steel);
-    panel(tmat(signTex(n === 0 ? 'Rez-de-chaussée' : n === 11 ? 'Toit' : n === 1 ? '1er étage' : n + 'e étage', '#2b3238', '#f2b33d', 512, 96, 'bold 52px system-ui, sans-serif')), SHAFT.x1 + .045, y + 2.6, -8.5, .9, .17, Math.PI / 2);
+    panel(tmat(signTex(n === -1 ? 'Parking  −1' : n === -2 ? 'Sous-sol  −2' : n === 0 ? 'Rez-de-chaussée' : n === 11 ? 'Toit' : n === 1 ? '1er étage' : n + 'e étage', '#2b3238', '#f2b33d', 512, 96, 'bold 52px system-ui, sans-serif')), SHAFT.x1 + .045, y + 2.6, -8.5, .9, .17, Math.PI / 2);
   }
   // à chaque étage : deux bancs face aux fenêtres (ouest et nord), plantes dans les angles
   for (let n = 0; n <= 10; n++) {
@@ -1188,6 +1190,228 @@ const cars = [];
   const c = makeCar(col, type); c.lane = LANES[li]; c.u = u; c.v = 5; c.cid = i; c.rotation.y = c.lane.ry;
   world.add(c); cars.push(c);
 });
+/* ---------- Sous-sols de la tour (par l'ascenseur) : −1 parking, −2 sous-sol glauque au plan du quartier ----------
+   Géométrie à part (hors éclairage précalculé), affichée seulement quand on est au niveau ; hasard propre (ne décale pas la ville). */
+const UG_E = LN[1], UG_H = 2.85;   // demi-étendue (jusqu'aux ruelles arrière) ; hauteur sous plafond
+const UGG = { '-1': new THREE.Group(), '-2': new THREE.Group() };
+for (const k in UGG) { UGG[k].visible = false; world.add(UGG[k]); }
+let us = 4242; const ur = () => { us = us + 0x6D2B79F5 | 0; let t = Math.imul(us ^ us >>> 15, 1 | us); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const upick = a => a[Math.floor(ur() * a.length)];
+const uspeck = (g, w, h, n, a) => { for (let i = 0; i < n; i++) { g.fillStyle = ur() < .5 ? `rgba(0,0,0,${a * ur()})` : `rgba(255,255,255,${a * ur()})`; g.fillRect(ur() * w, ur() * h, 1 + ur() * 3, 1 + ur() * 3); } };
+const ustain = (g, n, rgb, a0, a1, r0, r1, w = 512, h = 512) => { for (let i = 0; i < n; i++) { const x = ur() * w, y = ur() * h, r = r0 + ur() * (r1 - r0), gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${rgb},${a0 + ur() * (a1 - a0)})`); gr.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); } };
+const holedRect = (x0, x1, z0, z1, fn) => { fn(x0, x1, z0, SHAFT.z0); fn(x0, x1, SHAFT.z1, z1); fn(x0, SHAFT.x0, SHAFT.z0, SHAFT.z1); fn(SHAFT.x1, x1, SHAFT.z0, SHAFT.z1); };
+// murs : quads (u en mètres / us, v de 0 en bas à 1 au plafond)
+function wallsGeo(segs, us) {
+  const P = [], N = [], U = [];
+  for (const [ax, az, bx, bz, nx, nz] of segs) { const L = Math.hypot(bx - ax, bz - az) / us, u0 = (ax + az) / us; quad(P, N, U, [ax, 0, az], [bx, 0, bz], [bx, UG_H, bz], [ax, UG_H, az], [nx, 0, nz], [u0, 0], [u0 + L, 0], [u0 + L, 1], [u0, 1]); }
+  return mk(P, N, U);
+}
+const outFaces = (x0, x1, z0, z1) => [[x0, z1, x1, z1, 0, 1], [x1, z1, x1, z0, 1, 0], [x1, z0, x0, z0, 0, -1], [x0, z0, x0, z1, -1, 0]];
+const inFaces = (x0, x1, z0, z1) => [[x0, z0, x1, z0, 0, 1], [x1, z1, x0, z1, 0, -1], [x0, z1, x0, z0, 1, 0], [x1, z0, x1, z1, -1, 0]];
+const poolT = tex(128, 128, g => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.45, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); }, false);
+const poolMat = (color, opacity) => new THREE.MeshBasicMaterial({ map: poolT, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4 });
+const poolG = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const tubeAt = (x, z, along, tubeM, poolM, pr = 2.4) => {   // néon au plafond (sur sa platine) et sa flaque de lumière au sol
+  if (x > SHAFT.x0 - .8 && x < SHAFT.x1 + .8 && z > SHAFT.z0 - .8 && z < SHAFT.z1 + .8) return;   // pas dans la gaine
+  const lx = along === 'x' ? 1.3 : .12, lz = along === 'x' ? .12 : 1.3;
+  blk(x - lx / 2 - .04, x + lx / 2 + .04, UG_H - .05, UG_H, z - lz / 2 - .04, z + lz / 2 + .04, lam(0x5a5d60));
+  blk(x - lx / 2, x + lx / 2, UG_H - .1, UG_H - .05, z - lz / 2, z + lz / 2, tubeM);
+  if (poolM) part(poolG, poolM, L(x, .015, z, 0, 0, 0, pr * 2, 1, pr * 2));
+};
+const ugSolidsOf = (l, fn) => { const n0 = solids.length; fn(); ugSolids[l].push(...solids.splice(n0)); };
+const ugMeshes = l => { for (const [mat, list] of tParts) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.matrixAutoUpdate = false; m.updateMatrix(); UGG[l].add(m); } tParts = null; tY = 0; };
+const ugSolid = (l, x0, x1, z0, z1, y1 = 9) => ugSolids[l].push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), y1 });
+for (const l of [-1, -2]) {   // les murs du bord (au-delà : rien)
+  const E = UG_E, F = E + 6;
+  ugSolid(l, -F, F, -F, -E); ugSolid(l, -F, F, E, F); ugSolid(l, -F, -E, -F, F); ugSolid(l, E, F, -F, F);
+}
+const ugNeon = { flick: null, flickPool: null };
+
+// ===== −1 : le parking =====
+{
+  tParts = new Map(); tY = lvl(-1); const E = UG_E;
+  const floorT = tex(512, 512, g => { g.fillStyle = '#7b7c7a'; g.fillRect(0, 0, 512, 512); uspeck(g, 512, 512, 30000, .1); ustain(g, 14, '40,38,34', .12, .3, 20, 70); });
+  const ceilT = tex(512, 512, g => { g.fillStyle = '#b7b6b0'; g.fillRect(0, 0, 512, 512); uspeck(g, 512, 512, 15000, .08); g.fillStyle = 'rgba(0,0,0,.12)'; for (let i = 0; i < 512; i += 128) g.fillRect(i, 0, 3, 512); });
+  const wallT = tex(512, 512, g => {
+    g.fillStyle = '#c9c8c1'; g.fillRect(0, 0, 512, 512); uspeck(g, 512, 512, 14000, .07);
+    g.fillStyle = '#3f6f8e'; g.fillRect(0, 330, 512, 182); g.fillStyle = '#f2c230'; g.fillRect(0, 322, 512, 10);
+    ustain(g, 5, '60,55,48', .08, .18, 30, 90);
+  });
+  const hazT = tex(128, 128, g => { g.fillStyle = '#1d1d1d'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#f2c230'; for (let i = -128; i < 256; i += 48) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 24, 0); g.lineTo(i + 24 - 128, 128); g.lineTo(i - 128, 128); g.fill(); } });
+  const floorM = tmat(floorT), lineM = lam(0xeeeee6, { polygonOffset: true, polygonOffsetFactor: -2 }), yel = lam(0xf2c230, { polygonOffset: true, polygonOffsetFactor: -2 });
+  holedRect(-E, E, -E, E, (a, b, c, d) => add(flat(a, b, c, d, 0, 4), floorM));
+  holedRect(-E, E, -E, E, (a, b, c, d) => add(flat(a, b, c, d, UG_H, 4, true), tmat(ceilT)));
+  add(wallsGeo(inFaces(-E, E, -E, E), 4), tmat(wallT));
+  // places : de part et d'autre de l'allée centrale (le long de x), et contre les murs nord et sud ; allées comme les rues du dessus
+  const XS = [2.5, 4.9, 7.3, 9.7, 12.1, 14.5], ROWS = [[2.5, 7.3], [9.9, 14.7]], bays = [];
+  for (const sz of [-1, 1]) for (const [za, zb] of ROWS) {
+    for (const sx of [-1, 1]) for (let i = 0; i < XS.length; i++) {
+      const x = sx * XS[i]; add(flat(x - .06, x + .06, Math.min(sz * za, sz * zb), Math.max(sz * za, sz * zb), .01, 1), lineM);
+      if (i < XS.length - 1) bays.push([sx * (XS[i] + 1.2), sz * (za + zb) / 2, sz, za === 2.5]);
+    }
+    const zl = sz * (za === 2.5 ? 7.3 : 9.9);
+    for (const sx of [-1, 1]) add(flat(sx < 0 ? -E : 2.5, sx < 0 ? -2.5 : E, zl - .06, zl + .06, .01, 1), lineM);
+  }
+  // flèches de circulation au sol
+  const arrowT = tex(128, 256, g => { g.fillStyle = '#efefe6'; g.beginPath(); g.moveTo(64, 10); g.lineTo(118, 90); g.lineTo(82, 90); g.lineTo(82, 246); g.lineTo(46, 246); g.lineTo(46, 90); g.lineTo(10, 90); g.fill(); }, false);
+  const arrowM = tmat(arrowT, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  for (const [x, z, ry] of [[-9, 1.2, Math.PI / 2], [-3, 1.2, Math.PI / 2], [3, 1.2, Math.PI / 2], [9, 1.2, Math.PI / 2], [-9, -1.2, -Math.PI / 2], [3, -1.2, -Math.PI / 2], [9, -1.2, -Math.PI / 2], [1.2, 9, 0], [-1.2, -9, Math.PI], [1.2, -10, 0], [-1.2, 10, Math.PI]])
+    part(new THREE.PlaneGeometry(.9, 1.8).rotateX(-Math.PI / 2), arrowM, L(x, .012, z, 0, ry, 0));
+  // devant l'ascenseur : zone piétonne hachurée
+  const hatchT = tex(256, 256, g => { g.strokeStyle = '#f2c230'; g.lineWidth = 22; for (let i = -256; i < 512; i += 64) { g.beginPath(); g.moveTo(i, 256); g.lineTo(i + 256, 0); g.stroke(); } g.lineWidth = 14; g.strokeRect(7, 7, 242, 242); }, false);
+  add(flat(SHAFT.x1 + .05, SHAFT.x1 + 2.2, SHAFT.z0, SHAFT.z1, .012, 2.2), tmat(hatchT, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
+  // poteaux (bas à rayures), sauf contre la gaine
+  const pilM = lam(0xbdbcb5), hazM = tmat(hazT);
+  for (const px of [-12.1, -7.3, -2.5, 2.5, 7.3, 12.1]) for (const pz of [-12.3, -7.3, 7.3, 12.3]) {
+    if (px > SHAFT.x0 - 1 && px < SHAFT.x1 + 1 && pz > SHAFT.z0 - 1 && pz < SHAFT.z1 + 1) continue;
+    blk(px - .25, px + .25, .9, UG_H, pz - .25, pz + .25, pilM); blk(px - .26, px + .26, 0, .9, pz - .26, pz + .26, hazM);
+    ugSolid(-1, px - .26, px + .26, pz - .26, pz + .26);
+  }
+  // néons (blanc froid) le long des allées
+  const tubeM = lam(0xffffff, { emissive: 0xeef6ff, emissiveIntensity: 1 }), pM = poolMat(0xbfd2e0, .16);
+  for (let x = -12.5; x <= 12.6; x += 5) { tubeAt(x, 0, 'x', tubeM, pM, 2.6); for (const s of [-1, 1]) tubeAt(x, s * 8.6, 'x', tubeM, pM, 2.2); }
+  for (const z of [-12.5, -5, 5, 12.5]) tubeAt(0, z, 'z', tubeM, pM, 2.6);
+  // panneaux suspendus : sortie, niveau
+  const hang = (txt, bg, x, z, ry) => { const m = tmat(signTex(txt, bg, '#ffffff', 512, 128, 'bold 64px system-ui, sans-serif')); panel(m, x, UG_H - .45, z, 1.3, .32, ry); panel(m, x, UG_H - .45, z, 1.3, .32, ry + Math.PI); blk(x - .01, x + .01, UG_H - .3, UG_H, z - .01, z + .01, lam(0x444444)); };
+  hang('↑ SORTIE', '#1d7a3a', 0, -4, 0); hang('↑ SORTIE', '#1d7a3a', 0, 4, Math.PI); hang('PARKING  −1', '#1f3f86', -3, 0, Math.PI / 2); hang('PARKING  −1', '#1f3f86', 10, -8.6, -Math.PI / 2);
+  panel(tmat(signTex('−1', '#1f3f86', '#ffffff', 256, 256, 'bold 150px system-ui, sans-serif')), SHAFT.x1 + .045, 1.35, SHAFT.z0 + .27, .4, .4, Math.PI / 2);
+  ugMeshes(-1);
+  // voitures garées (pas dans l'allée devant l'ascenseur)
+  const COLS = [0xb8322a, 0xe8e4da, 0x3a7bd5, 0x2f2f33, 0x6b8f71, 0x8a2f5a, 0xd9d4c4, 0x9aa1a8, 0x1f3f6b, 0xf2b33d];
+  for (const [x, z, sz] of bays) {
+    if (ur() > .42) continue;
+    const type = ur() < .5 ? 'citadine' : 'berline', c = makeCar(upick(COLS), type);
+    c.position.set(x, lvl(-1), z); c.rotation.y = (ur() < .5 ? 1 : -1) * Math.PI / 2 + (ur() - .5) * .06; UGG[-1].add(c);
+    ugSolid(-1, x - .95, x + .95, z - 2.3, z + 2.3);
+  }
+}
+
+// ===== −2 : le sous-sol (même plan que le quartier : les îlots sont des murs pleins, on circule dans les « rues ») =====
+{
+  tParts = new Map(); tY = lvl(-2); const E = UG_E;
+  const floorT = tex(512, 512, g => { g.fillStyle = '#3d3a34'; g.fillRect(0, 0, 512, 512); uspeck(g, 512, 512, 40000, .14); ustain(g, 24, '20,18,14', .2, .5, 15, 80); ustain(g, 8, '70,58,30', .1, .25, 20, 60); });
+  const ceilT = tex(512, 512, g => { g.fillStyle = '#4d4a44'; g.fillRect(0, 0, 512, 512); uspeck(g, 512, 512, 20000, .12); ustain(g, 18, '25,22,16', .25, .5, 20, 90); });
+  const wallT = tex(512, 512, g => {
+    g.fillStyle = '#77705f'; g.fillRect(0, 0, 512, 512); uspeck(g, 512, 512, 30000, .12);
+    for (let i = 0; i < 40; i++) { const x = ur() * 512, w = 2 + ur() * 10, y = ur() * 200, gr = g.createLinearGradient(0, y, 0, y + 150 + ur() * 300); gr.addColorStop(0, 'rgba(30,26,18,.35)'); gr.addColorStop(1, 'rgba(30,26,18,0)'); g.fillStyle = gr; g.fillRect(x, y, w, 512); }   // coulures
+    const m = g.createLinearGradient(0, 380, 0, 512); m.addColorStop(0, 'rgba(25,30,18,0)'); m.addColorStop(1, 'rgba(25,30,18,.7)'); g.fillStyle = m; g.fillRect(0, 380, 512, 132);   // moisissure en bas
+    ustain(g, 10, '20,18,12', .15, .4, 20, 80);
+  });
+  const floorM = tmat(floorT), wallM = tmat(wallT);
+  holedRect(-E, E, -E, E, (a, b, c, d) => add(flat(a, b, c, d, 0, 3), floorM));
+  holedRect(-E, E, -E, E, (a, b, c, d) => add(flat(a, b, c, d, UG_H, 3, true), tmat(ceilT)));
+  // îlots (pleins) : comme les immeubles du dessus ; dans l'îlot de la tour, un couloir mène de l'ascenseur à la rue
+  const BLOCKS = [[-H, -SW, -H, SHAFT.z0], [-H, -SW, SHAFT.z1, -SW], [-H, SHAFT.x0, SHAFT.z0, SHAFT.z1], [SW, H, -H, -SW], [-H, -SW, SW, AL[0]], [-H, -SW, AL[1], H], [SW, AL[0], SW, H], [AL[1], H, SW, H]];
+  const faces = [...inFaces(-E, E, -E, E)];
+  for (const [x0, x1, z0, z1] of BLOCKS) { faces.push(...outFaces(x0, x1, z0, z1)); ugSolid(-2, x0, x1, z0, z1); }
+  add(wallsGeo(faces, 3), wallM);
+  // tags sur les murs (pas dans le couloir de l'ascenseur, ni sur la gaine)
+  const WORDS = ['ZONE', 'KAOS', 'NOX', 'RATS', 'SKUM', 'NO FUTUR', 'VANDAL', 'LOST', 'DOOM', 'RIP', 'K-OS', 'GHOST', 'NUIT', 'ZBK', 'TOXIK', 'CRASH'];
+  const tagT = (i) => tex(512, 256, g => {
+    const col = ['#e63946', '#2ec4b6', '#f4d35e', '#ff6bd6', '#7bd13a', '#ffffff', '#3a86ff', '#ff8c1a'][i % 8], col2 = upick(['#111', '#1d1d40', '#3a0d0d', '#0d2a12']);
+    g.translate(256, 128); g.rotate((ur() - .5) * .3); g.translate(-256, -128);
+    if (i % 3 === 2) {   // gribouillis et signatures
+      g.strokeStyle = col; g.lineWidth = 6 + ur() * 6; g.lineCap = 'round';
+      for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(40 + ur() * 100, 60 + ur() * 140); for (let j = 0; j < 4; j++) g.bezierCurveTo(ur() * 512, ur() * 256, ur() * 512, ur() * 256, 60 + ur() * 400, 40 + ur() * 180); g.stroke(); }
+      g.font = 'italic bold 70px Georgia, serif'; g.fillStyle = col; g.fillText(upick(WORDS), 60 + ur() * 120, 200);
+      return;
+    }
+    const w = upick(WORDS); let fs = 150; g.font = `900 ${fs}px Impact, 'Arial Black', sans-serif`;
+    while (g.measureText(w).width > 470 && fs > 50) { fs -= 10; g.font = `900 ${fs}px Impact, 'Arial Black', sans-serif`; }
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.lineWidth = 22; g.strokeStyle = col2; g.strokeText(w, 256, 124);
+    g.fillStyle = col; g.fillText(w, 256, 124);
+    g.lineWidth = 4; g.strokeStyle = '#fff'; g.globalAlpha = .7; g.strokeText(w, 252, 120); g.globalAlpha = 1;
+    g.fillStyle = col; const tw = g.measureText(w).width;
+    for (let k = 0; k < 9; k++) { const x = 256 - tw / 2 + ur() * tw, l = 20 + ur() * 80; g.fillRect(x, 124 + fs * .3, 3 + ur() * 3, l); g.beginPath(); g.arc(x + 2.5, 124 + fs * .3 + l, 4, 0, 7); g.fill(); }   // coulures
+  }, false);
+  const tagMs = Array.from({ length: 9 }, (_, i) => tmat(tagT(i), { transparent: true, alphaTest: .25, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  for (const [ax, az, bx, bz, nx, nz] of faces) {
+    const len = Math.hypot(bx - ax, bz - az); if (len < 1.5) continue;
+    const n = Math.max(1, Math.round(len / 3.2 * (.6 + ur() * .7)));
+    for (let k = 0; k < n; k++) {
+      const t = (k + .2 + ur() * .6) / n, x = ax + (bx - ax) * t + nx * .012, z = az + (bz - az) * t + nz * .012, w = 1.2 + ur() * 1.3;
+      panel(upick(tagMs), x, .5 + w / 4 + ur() * .6, z, w, w / 2, Math.atan2(nx, nz));
+    }
+  }
+  // tuyaux rouillés au plafond, le long des rues
+  const rust = lam(0x6b4a32), pipeG = cyl;
+  part(pipeG, rust, L(0, UG_H - .22, -1.8, 0, 0, Math.PI / 2, .09, 2 * E, .09)); part(pipeG, lam(0x3d4246), L(0, UG_H - .3, -2.1, 0, 0, Math.PI / 2, .05, 2 * E, .05));
+  part(pipeG, rust, L(1.8, UG_H - .22, 0, Math.PI / 2, 0, 0, .09, 2 * E, .09));
+  part(pipeG, lam(0x3d4246), L(13.6, UG_H - .25, 0, Math.PI / 2, 0, 0, .07, 2 * E, .07)); part(pipeG, lam(0x3d4246), L(0, UG_H - .25, 13.6, 0, 0, Math.PI / 2, .07, 2 * E, .07));
+  // néons jaunâtres : beaucoup sont morts, un clignote
+  const onM = lam(0xfff6d8, { emissive: 0xd8c890, emissiveIntensity: .75 }), deadM = lam(0x8a8a84), pM = poolMat(0x9a8a50, .28);
+  const flickM = new THREE.MeshLambertMaterial({ color: 0xfff6d8, emissive: 0xd8c890, emissiveIntensity: .75 }), flickP = poolMat(0x9a8a50, .28);
+  ugNeon.flick = flickM; ugNeon.flickPool = flickP;
+  const NEONS = [[-12, 0, 'x', 1], [-6.5, 0, 'x', 2], [0, 0, 'x', 1], [6, 0, 'x', 0], [12, 0, 'x', 1], [0, -12, 'z', 1], [0, -6, 'z', 0], [0, 6, 'z', 1], [0, 12, 'z', 0],
+    [-6, -8.5, 'x', 1], [-8.5, 8.5, 'x', 1], [8.5, 8.5, 'z', 0], [8.5, 13.6, 'x', 1], [-8, 13.6, 'x', 0], [13.6, -8, 'z', 1], [13.6, 8, 'z', 0], [-13.6, -8, 'z', 0], [-13.6, 6, 'z', 1], [6, -13.6, 'x', 1], [-8, -13.6, 'x', 0]];
+  for (const [x, z, a, s] of NEONS) tubeAt(x, z, a, s === 2 ? flickM : s ? onM : deadM, s === 2 ? flickP : s ? pM : null, 2.3);
+  // un néon décroché pend de travers
+  part(UB, deadM, L(6, UG_H - .55, .3, 0, .4, .7, 1.2, .06, .06)); part(cyl, lam(0x222222), L(6.4, UG_H - .2, .3, 0, 0, 0, .006, .4, .006));
+  // flaques
+  const puddleM = new THREE.MeshLambertMaterial({ color: 0x0b0d0e, emissive: 0x15181a, transparent: true, opacity: .75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+  const disc = new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2);
+  for (const [x, z, r] of [[-2, 3, 1.3], [2.5, -7, .9], [9, -1.5, 1.6], [-10, 1, 1.1], [1, 11, 1.2], [13.5, -3, .8], [-8.5, 9, .9], [-3.6, -9.5, .7]]) part(disc, puddleM, L(x, .006, z, 0, ur() * 3, 0, r * (1 + ur() * .6), 1, r));
+  // sacs-poubelle, poubelles (dont renversées), cartons, matelas, tentes
+  const bagGs = Array.from({ length: 4 }, () => { const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = .8 + ur() * .35; p.setXYZ(i, p.getX(i) * k, Math.max(-.7, p.getY(i)) * k, p.getZ(i) * k); } g.computeVertexNormals(); return g; });
+  const bagMs = [lam(0x17181a), lam(0x232621), lam(0x2a2a30), lam(0x3b4d2e)];
+  const bags = (x, z, n, spread = .8) => { for (let i = 0; i < n; i++) { const r = .22 + ur() * .2; part(upick(bagGs), upick(bagMs), L(x + (ur() - .5) * spread * 2, r * .65, z + (ur() - .5) * spread, ur(), ur() * 6, ur(), r, r * .9, r)); } };
+  const cardM = lam(0x9c7b52), cardD = lam(0x7a5e3c);
+  const carton = (x, z, ry, flat0) => flat0 ? part(UB, cardD, L(x, .01, z, 0, ry, 0, 1.1, .02, .8)) : part(UB, upick([cardM, cardD]), L(x, .22, z, 0, ry, (ur() - .5) * .2, .55 + ur() * .3, .44, .4 + ur() * .2));
+  const matM = lam(0x9e9174), bagSM = [lam(0x2d4a6b), lam(0x6b2d2d), lam(0x3c5a35)], capG = new THREE.CapsuleGeometry(.24, 1.3, 4, 8);
+  const mattress = (x, z, ry) => { part(UB, matM, L(x, .08, z, 0, ry, 0, 1.9, .16, .9)); part(capG, upick(bagSM), L(x, .3, z, 0, ry, Math.PI / 2 + (ur() - .5) * .1, 1, 1, 1)); };
+  const domeG = new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+  { const p = domeG.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > .05) p.setXYZ(i, p.getX(i) * (1 + (ur() - .5) * .08), y * (1 - ur() * .12), p.getZ(i) * (1 + (ur() - .5) * .08)); } domeG.computeVertexNormals(); }
+  const doorG = new THREE.CircleGeometry(1, 12, 0, Math.PI), darkIn = lam(0x0c0b09);
+  const tentMs = [0x3d5f7a, 0x55683a, 0x8a4b2a, 0x6a3c5c, 0x6f726a, 0x2f4f4f].map(c => lam(c, { flatShading: true }));
+  const tent = (x, z, ry) => {
+    const B = L(x, 0, z, 0, ry, 0), m = upick(tentMs);
+    part(domeG, m, B, L(0, 0, 0, 0, 0, 0, 1.05, .95, .78));
+    part(doorG, darkIn, B, L(0, .01, .62, -.5, 0, 0, .42, .6, 1));
+    part(UB, lam(0x2a2a2a), B, L(-.6, .01, .95, 0, .3, 0, .3, .02, .25));   // paillasson
+    ugSolid(-2, x - 1.05, x + 1.05, z - 1.05, z + 1.05);
+  };
+  const tarpM = lam(0x2b4f8a, { side: THREE.DoubleSide, flatShading: true });
+  const shelter = (x, z, ry) => {   // abri de bâche et de cartons contre un mur
+    const B = L(x, 0, z, 0, ry, 0);
+    part(new THREE.PlaneGeometry(2.2, 1.6, 4, 3).rotateX(-1.0), tarpM, B, L(0, .7, .35));
+    part(UB, cardD, B, L(0, .01, .4, 0, 0, 0, 2, .02, 1.1)); for (const s of [-1, 1]) part(UB, cardM, B, L(s * 1.05, .45, .5, 0, 0, 0, .04, .9, 1));
+    ugSolid(-2, x - 1.2, x + 1.2, z - 1.2, z + 1.2);
+  };
+  // campement dans la grande rue est-ouest et le long des murs
+  tent(-11, -2.9, 0); tent(-8.6, -3.1, .3); mattress(-6.4, -3.6, .1); bags(-5.2, -3.9, 4, .5); carton(-13.4, -3.2, .4); carton(-12.8, -1.6, 0, true);
+  tent(10.2, 3.2, Math.PI); shelter(6.6, 3.4, Math.PI); mattress(12.6, 3.6, Math.PI); carton(8.3, 3.9, 1.2);
+  tent(-3.2, 11, Math.PI / 2); mattress(-3.6, 8.2, Math.PI / 2 + .1); bags(-3.7, 13.4, 5, .6);
+  tent(3.3, -10.5, -Math.PI / 2); shelter(3.5, -6.5, -Math.PI / 2); bags(3.8, -13.5, 6, .6); carton(3.9, -12, 0); carton(3.2, -12.6, .7, true);
+  tent(13.6, 13.6, -2.4); tent(-13.6, 9.5, Math.PI / 2); mattress(13.6, -11, 0); bags(-13.6, 13.6, 7, .8); bags(13.6, -5.2, 5, .6);
+  bags(-8.5, 8.0, 3, .4); bags(8.5, 11.8, 4, .4); carton(-9.5, 9.1, .5); carton(8.9, 6.2, 2, true);
+  for (let i = 0; i < 12; i++) carton(-14 + ur() * 28, upick([-14, 14]) + (ur() - .5) * 1, ur() * 3, ur() < .5);
+  // poubelles à roulettes (dont deux renversées), débordantes
+  ugSolidsOf(-2, () => { wheelieBin(-4.0, 6.2, alleyD.bin, Math.PI / 2); wheelieBin(4.0, -4.9, alleyD.binY, -Math.PI / 2); wheelieBin(-12, 7.9, alleyD.bin); wheelieBin(13.9, 1.8, alleyD.bin, -Math.PI / 2); wheelieBin(4.0, 13.9, alleyD.binY, Math.PI); });
+  for (const [x, z, ry] of [[-1.5, -3.6, .3], [11.2, -13.9, 2]]) { part(RBX(.58, .92, .66, .05), alleyD.bin, L(x, .33, z, 0, ry, Math.PI / 2)); bags(x + .9, z + .3, 3, .5); ugSolid(-2, x - .6, x + .6, z - .6, z + .6); }
+  bags(-4.2, 5.2, 3, .3); bags(4.2, -5.8, 2, .3);
+  // débris
+  for (let i = 0; i < 40; i++) { const x = (ur() - .5) * 28, z = (ur() - .5) * 28; if (Math.abs(x) > SW && Math.abs(z) > SW && Math.abs(x) < H && Math.abs(z) < H) continue; part(UB, upick([lam(0x5c574d), lam(0x3a3732), cardD]), L(x, .02, z, 0, ur() * 6, 0, .08 + ur() * .25, .04, .06 + ur() * .2)); }
+  panel(tmat(signTex('−2', '#3a3a3a', '#d8d0b0', 256, 256, 'bold 150px system-ui, sans-serif')), SHAFT.x1 + .045, 1.35, SHAFT.z0 + .27, .4, .4, Math.PI / 2);
+  ugMeshes(-2);
+}
+const ugLevel = () => elev < -1 ? (elev < lvl(-1) - 1.5 ? -2 : -1) : 0;
+// éclairage et ambiance quand on est sous terre (appelé à la fin de updateEnv)
+function ugEnv() {
+  const l = ugLevel();
+  UGG[-1].visible = Math.abs(elev - lvl(-1)) < 1.6; UGG[-2].visible = Math.abs(elev - lvl(-2)) < 1.6;
+  hemi.groundColor.setHex(l === -1 ? 0x8a8c8e : l === -2 ? 0x3a352a : 0x857a6c);
+  shopLight.intensity = l ? 0 : 14;
+  if (!l) return;
+  sun.intensity = 0; rain.visible = snow.visible = false; nightG.visible = false;
+  if (l === -1) { hemi.intensity = 1.25; hemi.color.setHex(0xe6eef4); scene.fog.color.setHex(0x2a2e33); scene.fog.near = 10; scene.fog.far = 42; }
+  else {
+    hemi.intensity = .85; hemi.color.setHex(0xa89c78); scene.fog.color.setHex(0x0e0d0a); scene.fog.near = 2; scene.fog.far = 19;
+    const t = performance.now() / 1000, on = Math.sin(t * 1.3) < .55 || Math.sin(t * 37) + Math.sin(t * 23) > .3;
+    ugNeon.flick.emissiveIntensity = on ? .75 : .05; ugNeon.flickPool.opacity = on ? .28 : .02;
+  }
+}
+
 const lock = { axis: null, ids: new Set() };
 const laneXZ = (ln, u) => ln.axis === 'ns' ? [ln.fix, u * ln.dir] : [u * ln.dir, ln.fix];
 const toLane = (ln, x, z) => ln.axis === 'ns' ? [z * ln.dir, x - ln.fix] : [x * ln.dir, z - ln.fix];
@@ -1461,7 +1685,7 @@ function updatePeds(dt) {
     p.body.position.y = Math.abs(Math.cos(p.ph)) * .035 * a;
   }
 }
-const agentPts = () => [headMap, ...peds.map(p => p.root.position), ...myCars.flatMap(c => { const [fx, fz] = carFwd(c.rotation.y); return [c.position, new V3(c.position.x + fx * c.hl, 0, c.position.z + fz * c.hl), new V3(c.position.x - fx * c.hl, 0, c.position.z - fz * c.hl)]; })];
+const agentPts = () => [...(elev < -1 ? [] : [headMap]), ...peds.map(p => p.root.position), ...myCars.flatMap(c => { const [fx, fz] = carFwd(c.rotation.y); return [c.position, new V3(c.position.x + fx * c.hl, 0, c.position.z + fz * c.hl), new V3(c.position.x - fx * c.hl, 0, c.position.z - fz * c.hl)]; })];
 // lumières
 const hemi = new THREE.HemisphereLight(0xe6f0ff, 0x857a6c, 1.5); world.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1dc, 2.4); sun.position.set(-30, 50, 25); world.add(sun); world.add(sun.target);
@@ -1598,7 +1822,8 @@ function updateEnv(dt) {
   rain.visible = ENV.rain > .02; rainM.opacity = .45 * ENV.rain;
   snow.visible = ENV.snow > .02; snowM.opacity = .95 * ENV.snow;
   if (rain.visible || snow.visible) updatePrecip(dt);
-  rainSound(mode === 'menu' ? 0 : ENV.rain);
+  rainSound(mode === 'menu' || elev < -1 ? 0 : ENV.rain);
+  ugEnv();
 }
 
 // grille rouge de limite de zone
@@ -1670,7 +1895,7 @@ function renderStereo(headM, W, H2, fade, mono = false) {
 
 /* ---------- Logique commune : porte, limites, murs ---------- */
 const headMap = new V3(), _inv = new THREE.Matrix4();
-function insideSolid(p) { for (const s of solids) if (p.x > s.x0 + .05 && p.x < s.x1 - .05 && p.z > s.z0 + .05 && p.z < s.z1 - .05 && p.y < s.y1) return true; return false; }
+function insideSolid(p) { for (const s of p.y < -1 ? ugSolids[p.y < lvl(-1) - .3 ? -2 : -1] : solids) if (p.x > s.x0 + .05 && p.x < s.x1 - .05 && p.z > s.z0 + .05 && p.z < s.z1 - .05 && p.y < s.y1) return true; return false; }
 function updateWorld(dt) {
   const ag = agentPts();
   updateTraffic(dt, ag); for (const c of myCars) dynSolids.push(carBox(c));
@@ -2184,7 +2409,7 @@ function tkHide() { talkUI.visible = false; if (tkState !== 'busy') tkState = 'c
 const _tf = new V3(), _th = new V3(), _tc = new V3(), _tp = new V3();
 function updateTalk(headMatrix, dt) {
   _tf.set(0, 0, -1).transformDirection(headMatrix); _th.setFromMatrixPosition(headMatrix);
-  const inShop = headMap.x > IX0 && headMap.x < IX1 && headMap.z > IZ0 && headMap.z < IZ1, dist = Math.hypot(headMap.x - 10.1, headMap.z - HOME[1]);
+  const inShop = headMap.x > IX0 && headMap.x < IX1 && headMap.z > IZ0 && headMap.z < IZ1 && elev > -1, dist = Math.hypot(headMap.x - 10.1, headMap.z - HOME[1]);
   cashier.root.getWorldPosition(_tc); _tc.y = _th.y;
   const dx = _tc.x - _th.x, dz = _tc.z - _th.z, dn = Math.hypot(dx, dz) || 1, fn = Math.hypot(_tf.x, _tf.z) || 1, dot = (_tf.x * dx + _tf.z * dz) / (dn * fn);
   if (tkState === 'closed' || tkState === 'away') {
@@ -2215,7 +2440,7 @@ const elBtns = []; let elHover = null;
   const steel = new THREE.MeshLambertMaterial({ color: 0xb4bbc1 }), dark = new THREE.MeshLambertMaterial({ color: 0x4a5056 }), wood = new THREE.MeshLambertMaterial({ color: 0x8a6a4a });
   const box = (par, mat, x0, x1, y0, y1, z0, z1) => { const m = new THREE.Mesh(UB, mat); m.scale.set(x1 - x0, y1 - y0, z1 - z0); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); par.add(m); return m; };
   const { c0, c1, door0, door1 } = SHAFT;
-  box(cabin, dark, c0 + .02, c1 - .02, -.08, 0, c0 + .02, c1 - .02);
+  box(cabin, dark, c0 + .02, c1 - .02, -.08, .02, c0 + .02, c1 - .02);
   box(cabin, wood, c0 + .02, c0 + .06, 0, 2.4, c0 + .02, c1 - .02); box(cabin, steel, c0 + .02, c1 - .02, 0, 2.4, c0 + .02, c0 + .06); box(cabin, steel, c0 + .02, c1 - .02, 0, 2.4, c1 - .06, c1 - .02);
   box(cabin, steel, c1 - .06, c1 - .02, 0, 2.4, c0 + .02, door0); box(cabin, steel, c1 - .06, c1 - .02, 0, 2.4, door1, c1 - .02); box(cabin, steel, c1 - .06, c1 - .02, 2.25, 2.4, door0, door1);
   box(cabin, steel, c0 + .02, c1 - .02, 2.4, 2.45, c0 + .02, c1 - .02);
@@ -2223,7 +2448,7 @@ const elBtns = []; let elHover = null;
   box(cabin, dark, c0 + .06, c0 + .1, .9, .94, c0 + .2, c1 - .2);                                  // main courante
   el.cabDoors = [box(cabin, steel, c1 - .1, c1 - .07, 0, 2.25, door0, door0 + .52), box(cabin, steel, c1 - .1, c1 - .07, 0, 2.25, door1 - .52, door1)];
   el.landDoors = [];
-  for (let n = 0; n <= 11; n++) el.landDoors.push([box(world, steel, SHAFT.x1 + .005, SHAFT.x1 + .035, lvl(n), lvl(n) + 2.25, door0, door0 + .52), box(world, steel, SHAFT.x1 + .005, SHAFT.x1 + .035, lvl(n), lvl(n) + 2.25, door1 - .52, door1)]);
+  for (const n of FLOORS) el.landDoors.push([box(world, steel, SHAFT.x1 + .005, SHAFT.x1 + .035, lvl(n), lvl(n) + 2.25, door0, door0 + .52), box(world, steel, SHAFT.x1 + .005, SHAFT.x1 + .035, lvl(n), lvl(n) + 2.25, door1 - .52, door1)]);
   // afficheur de l'étage au-dessus de la porte, dans la cabine
   const dc = document.createElement('canvas'); dc.width = 128; dc.height = 64; el.disp = { c: dc, t: new THREE.CanvasTexture(dc) };
   const dm = new THREE.Mesh(new THREE.PlaneGeometry(.24, .12), new THREE.MeshBasicMaterial({ map: el.disp.t })); dm.position.set(c1 - .075, 2.33, -8.5); dm.rotation.y = -Math.PI / 2; cabin.add(dm);
@@ -2232,14 +2457,14 @@ const elBtns = []; let elHover = null;
     b.position.set(x, y, z); b.rotation.y = ry; b.userData.act = act; par.add(b); elBtns.push(b); return b;
   };
   // tableau de commande sur le fond de la cabine (face à la porte) : RDC en bas à gauche, 10 en haut
-  el.panel = [];
-  for (let n = 0; n <= 11; n++) { const r = Math.floor(n / 4), c = n % 4; el.panel.push(btn(n === 11 ? 'Toit' : n ? String(n) : 'RDC', .13, .085, n && n < 11 ? 170 : 120, cabin, c0 + .065, 1.4 + r * .11, -8.5 - (c - 1.5) * .145, Math.PI / 2, () => { el.autoT = null; elGo(n); })); el.panel[n].userData.floor = n; }
+  el.panel = {};   // −1 et −2 sur une rangée sous le RDC
+  for (const n of FLOORS) { const r = n < 0 ? -1 : Math.floor(n / 4), c = n < 0 ? -1 - n : n % 4; el.panel[n] = btn(n === 11 ? 'Toit' : n < 0 ? '−' + -n : n ? String(n) : 'RDC', .13, .085, n && n < 11 ? 170 : 120, cabin, c0 + .065, 1.4 + r * .11, -8.5 - (c - 1.5) * .145, Math.PI / 2, () => { el.autoT = null; elGo(n); }); el.panel[n].userData.floor = n; }
   // bouton d'appel sur chaque palier, à droite de la porte
-  for (let n = 0; n <= 11; n++) btn('Appeler', .2, .08, 120, world, SHAFT.x1 + .045, lvl(n) + 1.25, door1 + .3, Math.PI / 2, () => elGo(n)).userData.call = n;
+  for (const n of FLOORS) btn('Appeler', .2, .08, 120, world, SHAFT.x1 + .045, lvl(n) + 1.25, door1 + .3, Math.PI / 2, () => elGo(n)).userData.call = n;
 }
 function drawFloorDisp(n) {
   const g = el.disp.c.getContext('2d'); g.fillStyle = '#111'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#ff7a2a'; g.font = 'bold 46px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText((el.v > .05 ? '▲' : el.v < -.05 ? '▼' : '') + (n === 11 ? 'T' : n ? n : 'RDC'), 64, 34); el.disp.t.needsUpdate = true;
+  g.fillText((el.v > .05 ? '▲' : el.v < -.05 ? '▼' : '') + (n === 11 ? 'T' : n < 0 ? '−' + -n : n ? n : 'RDC'), 64, 34); el.disp.t.needsUpdate = true;
 }
 function ding() {
   if (!actx) return; const t = actx.currentTime;
@@ -2260,7 +2485,8 @@ const onPlank = (x, z, m = 0) => x > PLANK.x0 && x < PLANK.x1 && z > PLANK.z0 - 
 const onPad = (x, z, m = 0) => Math.hypot(x - PAD.cx, z - PAD.cz) < PAD.r - m;
 const onGang = (x, z, m = 0) => x > GANG.x0 - .5 && x < GANG.x1 + .6 && z > GANG.z0 + m && z < GANG.z1 - m;
 const onRoofTop = (x, z) => x > CAP.x0 && x < CAP.x1 && z > CAP.z0 && z < CAP.z1;
-const towerVoid = () => (elev > 1 && !onRoofLvl() && !fall && !heli.riding && !inTowerXZ(headMap.x, headMap.z, -.3)) || (inCabXZ(headMap.x, headMap.z) && Math.abs(el.y - elev) > .6);
+const towerVoid = () => (elev > 1 && !onRoofLvl() && !fall && !heli.riding && !inTowerXZ(headMap.x, headMap.z, -.3)) || (inCabXZ(headMap.x, headMap.z) && Math.abs(el.y - elev) > .6)
+  || (inCabXZ(headMap.x, headMap.z) && el.st === 'moving' && el.y < -.02 && el.y > -1.75);   // la cabine traverse le sol de la rue
 // la chute : sur le toit, hors de la terrasse et de la planche (ou au bout de la planche) → on tombe jusqu'au sol
 let fall = null, valleeT = 0, valMsgT = 0;
 function thud() {
@@ -2475,8 +2701,8 @@ function updateHeli(headMatrix, dt) {
 function updateElevator(dt) {
   const riding = inCabXZ(headMap.x, headMap.z) && Math.abs(elev - el.y) < .6;
   // appel automatique : à moins de 2 m de la porte de l'ascenseur, sur un palier, la cabine vient (ou s'ouvre si elle est déjà là)
-  let nf = -1; for (let n = 0; n <= 11; n++) if (Math.abs(lvl(n) - elev) < .3) nf = n;
-  const near = nf >= 0 && !riding && inTowerXZ(headMap.x, headMap.z) && Math.hypot(headMap.x - SHAFT.x1, headMap.z - (SHAFT.door0 + SHAFT.door1) / 2) < 2;
+  let nf = null; for (const n of FLOORS) if (Math.abs(lvl(n) - elev) < .3) nf = n;
+  const near = nf !== null && !riding && inTowerXZ(headMap.x, headMap.z) && Math.hypot(headMap.x - SHAFT.x1, headMap.z - (SHAFT.door0 + SHAFT.door1) / 2) < 2;
   if (near) {
     if (el.floor !== nf || el.st === 'moving') { if (el.target !== nf || el.st === 'open') elGo(nf); }
     else if (!el.near && (el.st === 'closed' || el.st === 'closing')) elGo(nf);   // déjà là : s'ouvre quand on arrive (pas en boucle quand on en sort)
@@ -2486,7 +2712,7 @@ function updateElevator(dt) {
   if (riding && !el.riding && el.st !== 'moving') el.autoT = 5;
   if (!riding || el.st === 'moving') el.autoT = null;
   el.riding = riding;
-  if (el.autoT != null && (el.autoT -= dt) <= 0) { el.autoT = null; elGo(el.floor === 11 ? 0 : 11); }
+  if (el.autoT != null && (el.autoT -= dt) <= 0) { el.autoT = null; elGo(el.floor === 11 || el.floor < 0 ? 0 : 11); }
   if (el.st === 'closing') { el.door = Math.max(0, el.door - dt / 1.3); if (!el.door) el.st = el.target !== el.floor ? 'moving' : 'closed'; }
   else if (el.st === 'moving') {
     const goal = lvl(el.target), d = goal - el.y, a = 1.2, vt = Math.sign(d) * Math.min(3.5, Math.sqrt(2 * a * Math.abs(d)));
@@ -2501,8 +2727,8 @@ function updateElevator(dt) {
   if (riding) setElev(el.y);
   cabin.position.y = el.y;
   const o = el.door * .5; el.cabDoors[0].position.z = SHAFT.door0 + .26 - o; el.cabDoors[1].position.z = SHAFT.door1 - .26 + o;
-  el.landDoors.forEach((p, n) => { const k = n === el.floor && el.st !== 'moving' ? o : 0; p[0].position.z = SHAFT.door0 + .26 - k; p[1].position.z = SHAFT.door1 - .26 + k; });
-  const nShow = el.st !== 'moving' ? el.floor : el.y < lvl(1) / 2 ? 0 : el.y > lvl(10) + 1.7 ? 11 : Math.min(10, Math.max(1, Math.round((el.y - lvl(1)) / FH) + 1));
+  el.landDoors.forEach((p, i) => { const k = FLOORS[i] === el.floor && el.st !== 'moving' ? o : 0; p[0].position.z = SHAFT.door0 + .26 - k; p[1].position.z = SHAFT.door1 - .26 + k; });
+  const nShow = el.st !== 'moving' ? el.floor : FLOORS.reduce((a, n) => Math.abs(lvl(n) - el.y) < Math.abs(lvl(a) - el.y) ? n : a, 0);
   const key = nShow * 10 + Math.sign(Math.round(el.v * 10)) + 1;
   if (key !== el.shown) { el.shown = key; drawFloorDisp(nShow); }
 }
@@ -2635,7 +2861,7 @@ function updateDrive(headMatrix, dt) {
   for (const c of cars) c.hold = false;
   _dg.set(0, 0, -1).transformDirection(headMatrix).applyQuaternion(_dq.copy(world.quaternion).invert());   // regard dans le plan du quartier
   if (!drv.riding) {
-    if (heli.riding || fall || elev > .5) { if (hKey === 'auto') hHide(); return; }
+    if (heli.riding || fall || Math.abs(elev) > .5) { if (hKey === 'auto') hHide(); return; }
     // voiture arrêtée (ou garée) juste devant vous, que vous regardez
     const hx = headMap.x, hz = headMap.z, gn = Math.hypot(_dg.x, _dg.z) || 1;
     let best = null, bd = 9;
@@ -2733,6 +2959,7 @@ function collide(x, z) {
   if (!heli.riding && Math.abs(heli.y - elev) < .6 && (Math.hypot(x - heli.x, z - heli.z) < 1.3 || heliTail(x, z))) return true;   // l'hélicoptère posé
   const cIn = inCabXZ(x, z), cWas = inCabXZ(headMap.x, headMap.z), ok = el.door > .7 && Math.abs(el.y - elev) < .3;
   if (cIn !== cWas && !ok) return true;                                                  // portes fermées / pas de cabine à cet étage
+  const ul = ugLevel(); if (ul) { for (const s of ugSolids[ul]) if (s.y1 > .3 && x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) return true; return false; }   // sous-sols
   if (onRoofLvl()) return false;                                                          // sur le toit : seules les règles ci-dessus
   for (const s of solids.concat(dynSolids)) if (s.y1 > .3 && x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) return true;
   return false;
@@ -3052,7 +3279,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { ug: () => ({ l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
