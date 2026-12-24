@@ -36,6 +36,7 @@ li{margin:4px 0}
 .set output{font-variant-numeric:tabular-nums;color:var(--acc)}
 .set.chk{display:flex;gap:10px}.set.chk input{width:22px;flex:none;grid-column:auto}
 .small{font-size:13px;color:#a9b3bb}
+#ver{margin:-6px 0 12px}
 #hud[hidden],#joy[hidden]{display:none}
 #hud .bar{position:fixed;top:12px;right:12px;display:flex;gap:8px}
 #hud .bar button{width:auto;min-height:44px;background:var(--panel)}
@@ -53,6 +54,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la ville…</p>
 <main id="menu">
   <h1>Quartier <span>VR</span></h1>
+  <p class="small" id="ver">Version 70 · numéro de version sous le titre</p>
   <p class="lead">Un carrefour de 25 × 25 m à parcourir à pied, téléphone dans le casque : trois immeubles à deux étages, une tour de dix étages, deux ruelles pavées, des voitures qui circulent, des passants et une épicerie au rez-de-chaussée où l'on peut entrer.</p>
   <button id="go" class="primary" disabled>Entrer en VR – marcher pour de vrai</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -92,7 +94,6 @@ li{margin:4px 0}
     <p class="small">Votre contact reçoit le lien : il l'ouvre une fois avec internet (le jeu s'enregistre sur son téléphone), puis il peut jouer sans connexion.</p>
     <button id="inst" hidden>Installer sur l'écran d'accueil</button>
   </details>
-  <p class="small" id="ver">Version 69 · textures et mobilier de rue Blender, nouvel éclairage</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
