@@ -54,7 +54,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la ville…</p>
 <main id="menu">
   <h1>Quartier <span>VR</span></h1>
-  <p class="small" id="ver">Version 78 · plus de grillage autour de l'espace sauvage</p>
+  <p class="small" id="ver">Version 79 · étage −3 : les coéquipiers toujours à deux piliers différents</p>
   <p class="lead">Un carrefour de 25 × 25 m à parcourir à pied, téléphone dans le casque : trois immeubles à deux étages, une tour de dix étages, deux ruelles pavées, des voitures qui circulent, des passants et une épicerie au rez-de-chaussée où l'on peut entrer.</p>
   <button id="go" class="primary" disabled>Entrer en VR – marcher pour de vrai</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -2502,12 +2502,17 @@ function teamTargets(fx, fz) {   // fx, fz : axe « devant » ; rx, rz : à droi
   const rows = PIL.filter(a => a > team.base + .6), row = rows.length ? Math.min(...rows) : Math.max(...PIL);
   const near = PIL.reduce((a, b) => Math.abs(b - lat) < Math.abs(a - lat) ? b : a, PIL[0]), dl = Math.abs(near - lat);
   if (dl < .8) team.colMode = true; else if (dl > 1.0) team.colMode = false;
+  // toujours deux piliers différents : dans l'allée, les deux qui l'encadrent ; dans l'alignement d'un pilier, ses deux voisins
+  const j = PIL.indexOf(near), n = PIL.length;
   let lc, rc;
-  if (team.colMode) lc = rc = near;
-  else { lc = Math.max(...PIL.filter(c => c < lat), PIL[0]); rc = Math.min(...PIL.filter(c => c > lat), PIL[PIL.length - 1]); if (lc === rc) { if (lc === PIL[0]) rc = PIL[1]; else lc = PIL[PIL.length - 2]; } }
-  const pt = (c, dlat) => { const a = row - PIL_H - .35, b = c + dlat; return [a * fx + b * rx, a * fz + b * rz]; };
-  // à couvert juste derrière le pilier (côté joueur) ; sur un même pilier, l'un à gauche et l'autre à droite
-  return team.colMode ? [pt(lc, -.5), pt(rc, .5)] : [pt(lc, .35), pt(rc, -.35)];
+  if (team.colMode) { lc = PIL[Math.max(0, j - 1)]; rc = PIL[Math.min(n - 1, j + 1)]; if (j === 0) rc = PIL[1]; if (j === n - 1) lc = PIL[n - 2]; if (j === 0) lc = PIL[0]; if (j === n - 1) rc = PIL[n - 1]; }
+  else { lc = Math.max(...PIL.filter(c => c < lat), PIL[0]); rc = Math.min(...PIL.filter(c => c > lat), PIL[n - 1]); if (lc === rc) { if (lc === PIL[0]) rc = PIL[1]; else lc = PIL[n - 2]; } }
+  // rangée du pilier de chacun (si le pilier manque, près de l'ascenseur : le suivant dans la même file)
+  const W = (a, b) => [a * fx + b * rx, a * fz + b * rz];
+  const rowOf = c => PIL.filter(r => r >= row).sort((p, q) => p - q).find(r => pilOk(...W(r, c))) ?? row;
+  const pt = (c, dlat) => W(rowOf(c) - PIL_H - .35, c + dlat);
+  // à couvert juste derrière le pilier (côté joueur), un peu décalé vers votre allée
+  return [pt(lc, .35), pt(rc, -.35)];
 }
 function updateTeam(dt) {
   const on = ugLevel() === -3 && Math.abs(elev - lvl(-3)) < .6;
