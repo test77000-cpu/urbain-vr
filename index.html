@@ -54,7 +54,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la ville…</p>
 <main id="menu">
   <h1>Quartier <span>VR</span></h1>
-  <p class="small" id="ver">Version 80 · plus de pancarte du parcours sur le toit</p>
+  <p class="small" id="ver">Version 81 · déplacements des personnages plus fluides</p>
   <p class="lead">Un carrefour de 25 × 25 m à parcourir à pied, téléphone dans le casque : trois immeubles à deux étages, une tour de dix étages, deux ruelles pavées, des voitures qui circulent, des passants et une épicerie au rez-de-chaussée où l'on peut entrer.</p>
   <button id="go" class="primary" disabled>Entrer en VR – marcher pour de vrai</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -2542,17 +2542,25 @@ function updateTeam(dt) {
       const o = m.side * .8, sx = rx * o, sz = rz * o;
       m.path = [[p.x + sx, p.z + sz], [tx + sx, tz + sz], [tx, tz]]; m.tgt = [tx, tz];
     }
+    // course : démarrage et arrivée progressifs, coins pris en courbe (on vise le point suivant avant d'atteindre le coin)
     let moving = false;
+    while (m.path.length > 1 && Math.hypot(m.path[0][0] - p.x, m.path[0][1] - p.z) < .45) m.path.shift();
     if (m.path.length) {
-      const [wx, wz] = m.path[0], ddx = wx - p.x, ddz = wz - p.z, d = Math.hypot(ddx, ddz), sp = 2.6;
-      if (d < .05) m.path.shift();
-      else { const k = Math.min(1, sp * dt / d); p.x += ddx * k; p.z += ddz * k; moving = true; m.face = Math.atan2(ddx, ddz); }
-    }
+      let rem = 0, qx = p.x, qz = p.z; for (const [wx, wz] of m.path) { rem += Math.hypot(wx - qx, wz - qz); qx = wx; qz = wz; }
+      const want = Math.min(2.6, Math.sqrt(2 * 3.5 * rem)), dv = want - (m.sp || 0); m.sp = (m.sp || 0) + (dv > 0 ? Math.min(dv, dt * 4) : Math.max(dv, -dt * 7));
+      const [wx, wz] = m.path[0], ddx = wx - p.x, ddz = wz - p.z, d = Math.hypot(ddx, ddz);
+      if (d < .03 && m.path.length === 1) { m.path.shift(); m.sp = 0; }
+      else {
+        const a = Math.atan2(ddx, ddz); m.hd = m.hd === undefined ? a : m.hd + angTo(m.hd, a) * Math.min(1, dt * (m.path.length > 1 ? 7 : 12));
+        if (m.path.length === 1 && d < .4) m.hd = a;   // tout près de l'arrivée : droit dessus
+        const st = Math.min(d, m.sp * dt); p.x += Math.sin(m.hd) * st; p.z += Math.cos(m.hd) * st; moving = m.sp > .15; m.face = m.hd;
+      }
+    } else { m.sp = 0; m.hd = undefined; }
     p.y = lvl(-3);
     if (!moving) m.face = Math.atan2(fx, fz);
     P.root.rotation.y += angTo(P.root.rotation.y, m.face) * Math.min(1, dt * 8);
     // allure : course penchée en avant, arme pointée ; à l'arrêt, un peu accroupi derrière le pilier
-    m.v += ((moving ? 1 : 0) - m.v) * Math.min(1, dt * 6); m.ph += dt * 9 * m.v;
+    m.v += (Math.min(1, (m.sp || 0) / 2.2) - m.v) * Math.min(1, dt * 8); m.ph += dt * (3 + 6 * m.v) * m.v;
     const sw = Math.sin(m.ph) * .55 * m.v;
     P.legs[0].rotation.x = sw - .25 * (1 - m.v); P.legs[1].rotation.x = -sw - .1 * (1 - m.v);
     P.knee[0].rotation.x = .35 + Math.max(0, -sw) * .8; P.knee[1].rotation.x = .3 + Math.max(0, sw) * .8;
@@ -2698,6 +2706,20 @@ function bendJoints(p, a, elbows = true) {
   p.knee[0].rotation.x = a * (.08 + .8 * Math.max(0, -c)); p.knee[1].rotation.x = a * (.08 + .8 * Math.max(0, c));
   if (elbows) { p.elb[0].rotation.x = -(.12 + .3 * a) - .3 * a * Math.max(0, s); p.elb[1].rotation.x = -(.12 + .3 * a) - .3 * a * Math.max(0, -s); }
 }
+// position sur le trajet, avec les coins arrondis (courbe sur 0,9 m de part et d'autre du coin, sauf là où l'on s'arrête)
+function pedBase(p) {
+  const r = p.route, A = r[p.seg], B = r[p.seg + 1], t = p.t, sl = Math.hypot(B[0] - A[0], B[1] - A[1]), dx = (B[0] - A[0]) / sl, dz = (B[1] - A[1]) / sl;
+  const bez = (V, ix, iz, ox, oz, R, u) => {   // coin V, direction d'arrivée (ix, iz), de départ (ox, oz)
+    const x0 = V[0] - ix * R, z0 = V[1] - iz * R, x2 = V[0] + ox * R, z2 = V[1] + oz * R, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u;
+    let tx = 2 * (1 - u) * (V[0] - x0) + 2 * u * (x2 - V[0]), tz = 2 * (1 - u) * (V[1] - z0) + 2 * u * (z2 - V[1]); const n = Math.hypot(tx, tz) || 1; tx /= n; tz /= n;
+    return [a * x0 + b * V[0] + c * x2, a * z0 + b * V[1] + c * z2, -tz, tx];
+  };
+  const C = r[p.seg + 2];
+  if (C && !B[2]) { const s2 = Math.hypot(C[0] - B[0], C[1] - B[1]), R = Math.min(.9, sl / 2.5, s2 / 2.5); if (s2 > .01 && t > sl - R) return bez(B, dx, dz, (C[0] - B[0]) / s2, (C[1] - B[1]) / s2, R, (t - (sl - R)) / (2 * R)); }
+  const Z = p.seg > 0 ? r[p.seg - 1] : null;
+  if (Z && !A[2]) { const s0 = Math.hypot(A[0] - Z[0], A[1] - Z[1]), R = Math.min(.9, s0 / 2.5, sl / 2.5); if (s0 > .01 && t < R) return bez(A, (A[0] - Z[0]) / s0, (A[1] - Z[1]) / s0, dx, dz, R, .5 + t / (2 * R)); }
+  return [A[0] + dx * t, A[1] + dz * t, -dz, dx];
+}
 function updatePeds(dt) {
   for (const p of peds) {
     const r = p.route, A = r[p.seg], Bp = r[p.seg + 1];
@@ -2729,21 +2751,26 @@ function updatePeds(dt) {
         if (!blocked(p, bx + dx * .45 + nx * o, bz + dz * .45 + nz * o, p) && !blocked(p, bx + dx * .9 + nx * o, bz + dz * .9 + nz * o, p)) { best = o; break; }
       }
       if (best === null && youAhead) { for (const o of [p.off, 0, .35, -.35, .7, -.7]) if (!blocked(p, bx + dx * .45 + nx * o, bz + dz * .45 + nz * o, p)) { best = o; break; } }
-      if (best === null) go = 0; else p.off += Math.max(-dt * 1.2, Math.min(dt * 1.2, best - p.off));
+      if (best === null) p.hold = .6; else p.off += Math.max(-dt * 1.2, Math.min(dt * 1.2, best - p.off));
     }
-    p.v += Math.max(-4 * dt, Math.min(2 * dt, go - p.v));
+    if (p.hold > 0) { p.hold -= dt; go = 0; }   // gêné : on attend un peu avant de repartir (pas d'arrêts-départs saccadés)
+    // accélération douce, freinage plus franc (on s'arrête avant de toucher)
+    const dv = go - p.v; p.v += dv > 0 ? Math.min(dv, dt * (.6 + 1.2 * Math.min(1, dv))) : Math.max(dv, -dt * 3.2);
     p.t += p.v * dt;
     if (p.t >= sl) {
       p.t -= sl; p.seg++;
       if (Bp[2]) { p.wait = Bp[2]; p.t = 0; }
       if (p.seg >= r.length - 1) { p.seg = 0; p.t = 0; p.off = 0; }
     }
-    const x = bx + nx * p.off, z = bz + nz * p.off, ox = p.root.position.x, oz = p.root.position.z;
+    const [sx, sz, snx, snz] = pedBase(p), x = sx + snx * p.off, z = sz + snz * p.off, ox = p.root.position.x, oz = p.root.position.z;
     p.root.position.set(x, 0, z);
-    // cap : suit la direction réellement prise, en tournant progressivement (virages et écarts arrondis)
-    const mv = Math.hypot(x - ox, z - oz), want = mv > .002 && mv < .5 ? Math.atan2(x - ox, z - oz) : Math.atan2(dx, dz);
-    if (p.yaw === null) p.yaw = want;
-    if (p.v > .05 || p.act) p.yaw += angTo(p.yaw, p.act === 'call' ? want + .5 : want) * Math.min(1, dt * 5);
+    // cap : suit la direction réellement prise (moyennée), en tournant progressivement
+    const mv = Math.hypot(x - ox, z - oz);
+    if (mv > .0005 && mv < .5) { const k = Math.min(1, dt * 6); p.mdx = (p.mdx ?? (x - ox) / mv) * (1 - k) + (x - ox) / mv * k; p.mdz = (p.mdz ?? (z - oz) / mv) * (1 - k) + (z - oz) / mv * k; }
+    const want = p.mdx !== undefined && mv < .5 ? Math.atan2(p.mdx, p.mdz) : Math.atan2(dx, dz);
+    if (mv >= .5) { p.mdx = undefined; p.mdz = undefined; }
+    if (p.yaw === null || mv >= .5) p.yaw = want;
+    if (p.v > .05 || p.act) p.yaw += angTo(p.yaw, p.act === 'call' ? want + .5 : want) * Math.min(1, dt * 4);
     p.root.rotation.y = p.yaw;
     // marche : pas plus longs quand on va vite, bassin qui se balance, épaules en contre-rotation, rebond à chaque pas
     p.ph += p.v * dt * (3.6 + p.v * .9) / p.k;
