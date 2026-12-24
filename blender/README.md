@@ -11,15 +11,38 @@ en temps réel.
 
 ```bash
 pip install bpy            # Blender en module Python (ou utiliser blender -b -P ... -- arguments)
-node exporter.js ../index.html near.glb
-python bake_lumiere.py near.glb ../ville_v11.glb ../ville_lumiere_v11.jpg 4096 128
-# puis passer BAKE à 'v11' dans index.html et supprimer les anciens fichiers
+python3 -m http.server 8123 --directory ..      # dans un autre terminal : les textures se chargent par un serveur local
+node exporter.js http://localhost:8123/index.html near.glb
+python bake_lumiere.py near.glb ../ville_v12.glb ../ville_lumiere_v12.jpg 6144 192
+# puis passer BAKE à 'v12' dans index.html, mettre à jour sw.js et supprimer les anciens fichiers
 ```
 
-Le baking final (4096 px, 128 échantillons) prend environ 20 minutes sur 4 cœurs ; l'image est filtrée
-puis réduite à 2048 px. Les noms de matériaux du .glb doivent correspondre à ceux de la page : refaites l'export et le baking,
+Le baking final (6144 px, 192 échantillons, 4 rebonds) prend un peu plus d'une heure sur 4 cœurs ; l'image est débruitée
+par OpenImageDenoise (la bibliothèque livrée avec bpy, appelée directement), puis réduite à 3072 px. Les noms de matériaux du .glb doivent correspondre à ceux de la page : refaites l'export et le baking,
 avec un nouveau numéro de version, à chaque changement de la géométrie proche. Si les fichiers ne
 correspondent pas, la page l'indique dans la console et garde l'éclairage en temps réel.
+
+## Textures de la ville et mobilier urbain
+
+`textures_ville.py` dessine les textures du quartier avec des nœuds de matériaux (bruits et cellules en 4D, pour que chaque motif
+se raccorde bord à bord), « cuits » dans une image par Cycles ; les tags et les plaques sont modélisés puis rendus vus de face :
+
+- `tex_asphalte_v1.jpg` : asphalte à gravillons, rustines d'enrobé plus sombre avec leur joint, fissures, taches d'huile (tuile de 8 m) ;
+- `tex_trottoir_v1.jpg` : dalles de 50 cm de teintes variées, bords usés, taches, chewing-gums, quelques dalles fendues (tuile de 8 m) ;
+- `tex_bordure_v1.jpg` : granit des bordures, joints tous les mètres, pied sale et arête épaufrée ;
+- `tex_salete_etage_v1.jpg`, `tex_salete_rdc_v1.jpg` : salissures multipliées sur les façades dessinées par la page (coulures sous les appuis
+  de fenêtres, coins, bandeaux, pied de mur éclaboussé et moussu) ;
+- `tex_tags_v1.png` : quatre tags à la bombe (contour, coulures), posés sur les rideaux de fer ;
+- `tex_plaques_v1.png` : plaque d'égout en fonte, regard en béton, grille d'avaloir, posés à plat sur la chaussée et les trottoirs.
+
+`mobilier.py` → `mobilier_v1.glb` : potelet en fonte, arceau à vélos, vélo de ville (roues à rayons, garde-boue, porte-bagages ;
+la page change la teinte du matériau `cadre`), panneaux « passage piéton », « zone 30 », « stationnement interdit » (pictogrammes modélisés),
+borne à incendie ; ombre des creux dans les couleurs de sommets. Comme les platanes, chaque objet laisse une silhouette `ombre_seule` pour le baking.
+
+```
+ONLY=asphalte,trottoir python textures_ville.py ..   # ONLY : asphalte, trottoir, bordure, salete, tags, plaques (tout si absent)
+python mobilier.py ../mobilier_v1.glb
+```
 
 ## Mains et pistolet
 

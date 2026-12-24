@@ -17,7 +17,7 @@ ordinateur éteint : appliquer ces règles sans qu'elle ait à les répéter.
 
 - Tout le jeu est dans `index.html` (Three.js r170 dans `lib/`).
 - `sw.js` gère le mode hors ligne ; sa liste `FILES` est à tenir à jour quand on ajoute, renomme ou supprime un fichier.
-- Les modèles 3D (personnages, voitures et leur intérieur, arbres, mains et pistolet, hélicoptère) et l'éclairage
+- Les modèles 3D (personnages, voitures et leur intérieur, arbres, mobilier urbain, mains et pistolet, hélicoptère), les textures de la ville et l'éclairage
   précalculé de la ville sont faits avec Blender. Les scripts sont dans `blender/`, expliqués dans `blender/README.md`.
   Quand un modèle change, créer un nouveau nom de fichier (`_v2`, `_v3`…) et supprimer l'ancien
   (mettre à jour `index.html` et la liste `FILES` de `sw.js`).

@@ -81,8 +81,8 @@ for m in ob.data.materials:
 scene.render.engine = 'CYCLES'
 scene.cycles.device = 'CPU'
 scene.cycles.samples = SAMPLES
-scene.cycles.max_bounces = 4
-scene.cycles.diffuse_bounces = 3
+scene.cycles.max_bounces = 6
+scene.cycles.diffuse_bounces = 4
 scene.render.bake.use_pass_direct = True
 scene.render.bake.use_pass_indirect = True
 scene.render.bake.use_pass_color = False
@@ -96,18 +96,44 @@ print('bake %.0f s' % (time.time() - t))
 scene.view_settings.view_transform = 'Standard'
 scene.view_settings.look = 'None'
 scene.render.image_settings.file_format = 'JPEG'
-scene.render.image_settings.quality = 90
-# Débruitage simple : flou gaussien limité aux texels calculés, puis réduction 2×2
-import numpy as np
+scene.render.image_settings.quality = 92
+# Débruitage : OpenImageDenoise (la bibliothèque livrée avec bpy, appelée directement) ; à défaut, flou gaussien limité
+# aux texels calculés. Puis réduction 2×2.
+import numpy as np, ctypes, os
 a = np.empty(SIZE * SIZE * 4, np.float32); img.pixels.foreach_get(a)
 a = a.reshape(SIZE, SIZE, 4)[:, :, :3]
+np.save(out_img + '.brut.npy', a.astype(np.float16)) if os.environ.get('GARDER_BRUT') else None
 m = (a.sum(2, keepdims=True) > 1e-5).astype(np.float32)
-k = np.array([1, 4, 6, 4, 1], np.float32) / 16
-def blur(x):
-    for ax in (0, 1):
-        x = sum(w * np.roll(x, i - 2, axis=ax) for i, w in enumerate(k))
-    return x
-a = blur(a * m) / np.maximum(blur(m), 1e-4) * m
+def oidn(x):
+    L = os.path.dirname(os.path.realpath(bpy.__file__))   # bibliothèques de bpy : <site-packages>/bpy/lib
+    while not os.path.exists(os.path.join(L, 'lib', 'libOpenImageDenoise.so.2')) and len(L) > 1: L = os.path.dirname(L)
+    L = os.path.join(L, 'lib')
+    ctypes.CDLL(os.path.join(L, 'libtbb.so.12'), mode=ctypes.RTLD_GLOBAL)
+    o = ctypes.CDLL(os.path.join(L, 'libOpenImageDenoise.so.2'), mode=ctypes.RTLD_GLOBAL)
+    P, S = ctypes.c_void_p, ctypes.c_size_t
+    o.oidnNewDevice.restype = P; o.oidnNewFilter.restype = P; o.oidnNewFilter.argtypes = [P, ctypes.c_char_p]
+    for f in ('oidnCommitDevice', 'oidnCommitFilter', 'oidnExecuteFilter'): getattr(o, f).argtypes = [P]
+    o.oidnSetSharedFilterImage.argtypes = [P, ctypes.c_char_p, P, ctypes.c_int, S, S, S, S, S]
+    o.oidnSetFilterBool.argtypes = [P, ctypes.c_char_p, ctypes.c_bool]
+    o.oidnGetDeviceError.argtypes = [P, ctypes.POINTER(ctypes.c_char_p)]
+    x = np.ascontiguousarray(x, np.float32); y = np.empty_like(x); h, w, _ = x.shape
+    d = o.oidnNewDevice(1); o.oidnCommitDevice(d); f = o.oidnNewFilter(d, b'RT')
+    o.oidnSetSharedFilterImage(f, b'color', x.ctypes.data, 3, w, h, 0, 0, 0)
+    o.oidnSetSharedFilterImage(f, b'output', y.ctypes.data, 3, w, h, 0, 0, 0)
+    o.oidnSetFilterBool(f, b'hdr', True); o.oidnCommitFilter(f); o.oidnExecuteFilter(f)
+    e = ctypes.c_char_p()
+    if o.oidnGetDeviceError(d, ctypes.byref(e)): raise RuntimeError(e.value)
+    return y
+try:
+    t = time.time(); a = np.maximum(oidn(a), 0) * m; print('OIDN %.0f s' % (time.time() - t))
+except Exception as e:
+    print('OIDN indisponible :', e)
+    k = np.array([1, 4, 6, 4, 1], np.float32) / 16
+    def blur(x):
+        for ax in (0, 1):
+            x = sum(w * np.roll(x, i - 2, axis=ax) for i, w in enumerate(k))
+        return x
+    a = blur(a * m) / np.maximum(blur(m), 1e-4) * m
 a = a.reshape(OUT, 2, OUT, 2, 3).sum((1, 3)) / np.maximum(m.reshape(OUT, 2, OUT, 2, 1).sum((1, 3)), 1)
 o = bpy.data.images.new('lumiere_finale', OUT, OUT, alpha=False, float_buffer=True)
 o.pixels.foreach_set(np.concatenate([a, np.ones((OUT, OUT, 1), np.float32)], 2).ravel())

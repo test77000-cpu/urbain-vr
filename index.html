@@ -92,7 +92,7 @@ li{margin:4px 0}
     <p class="small">Votre contact reçoit le lien : il l'ouvre une fois avec internet (le jeu s'enregistre sur son téléphone), puis il peut jouer sans connexion.</p>
     <button id="inst" hidden>Installer sur l'écran d'accueil</button>
   </details>
-  <p class="small" id="ver">Version 68 · voitures Blender, feux et clignotants</p>
+  <p class="small" id="ver">Version 69 · textures et mobilier de rue Blender, nouvel éclairage</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -218,7 +218,7 @@ const towerTex = tex(512, 512, g => {
 });
 // Rez-de-chaussée : 4 travées de 4 m × 3,6 m (128 px/m)
 function groundTex(stone, kinds, acc) {
-  return tex(2048, 461, g => {
+  const t = tex(2048, 461, g => {
     g.fillStyle = stone; g.fillRect(0, 0, 2048, 461); speckle(g, 2048, 461, 20000, .07);
     g.strokeStyle = 'rgba(0,0,0,.10)'; g.lineWidth = 3;
     for (let y = 40; y < 461; y += 44) { g.beginPath(); g.moveTo(0, y); g.lineTo(2048, y); g.stroke(); }
@@ -264,6 +264,7 @@ function groundTex(stone, kinds, acc) {
       }
     });
   });
+  t.userData.kinds = kinds; return t;
 }
 const asphaltT = tex(512, 512, g => { g.fillStyle = '#4a4d52'; g.fillRect(0, 0, 512, 512); speckle(g, 512, 512, 40000, .12); });
 const sidewalkT = tex(512, 512, g => {
@@ -522,10 +523,13 @@ const asphalt = tmat(asphaltT);
 addF(-RD, RD, -FAR, FAR, 0.008, 4, asphalt);
 addF(-FAR, -RD, -RD, RD, 0.008, 4, asphalt);
 addF(RD, FAR, -RD, RD, 0.008, 4, asphalt);
-const curb = lam(0xa9a59d);
+// bordures en granit (texture tex_bordure, 2 m de long ; v de 0 au pied à 1 à l'arête)
+const kerbT = tex(4, 4, g => { g.fillStyle = '#a9a59d'; g.fillRect(0, 0, 4, 4); });
+const curb = tmat(kerbT);
+const kerb = (x0, x1, z0, z1) => { for (const [a, b] of cut(x0, x1)) for (const [c, d] of cut(z0, z1)) { add(sides(a, b, c, d, 0, .12, 2, .12), curb); add(flat(a, b, c, d, .12, 2), curb); } };
 for (const s of [-1, 1]) {
-  blk(s * RD - .08, s * RD + .08, 0, .12, -FAR, -RD, curb); blk(s * RD - .08, s * RD + .08, 0, .12, RD, FAR, curb);
-  blk(-FAR, -RD, 0, .12, s * RD - .08, s * RD + .08, curb); blk(RD, FAR, 0, .12, s * RD - .08, s * RD + .08, curb);
+  kerb(s * RD - .08, s * RD + .08, -FAR, -RD); kerb(s * RD - .08, s * RD + .08, RD, FAR);
+  kerb(-FAR, -RD, s * RD - .08, s * RD + .08); kerb(RD, FAR, s * RD - .08, s * RD + .08);
 }
 // marquages
 const paint = lam(0xf2f2ee, { polygonOffset: true, polygonOffsetFactor: -2 });
@@ -960,6 +964,82 @@ for (const [x, z] of [[-3.6, -11.2], [3.6, 7.5], [-3.6, 11.8], [11.2, 3.6], [-6.
 bench(-4.0, 5.8, Math.PI / 2); solid(-4.3, -3.7, 4.9, 6.7, .9);
 for (const [x, z] of [[-3.0, 8], [3.0, -10.2], [9.5, -3.0]]) streetBin(x, z);
 
+/* ---------- Détails de rue faits dans Blender ----------
+   Textures (blender/textures_ville.py) : asphalte rapiécé, dalles usées avec chewing-gums, bordures en granit, salissures et coulures
+   des façades, tags sur les rideaux de fer, plaques d'égout. Mobilier (blender/mobilier.py → mobilier_v1.glb) : potelets, panneaux,
+   arceaux et vélos, borne à incendie. Les images remplacent celles dessinées dans la page dès qu'elles sont chargées. */
+const plaqueT = tex(4, 4, () => {}, false);
+const plaqueM = tmat(plaqueT, { alphaTest: .5, polygonOffset: true, polygonOffsetFactor: -3 });
+// atlas tex_plaques (2 m × 1 m) : [u0, v0, u1, v1, largeur, profondeur en m]
+const PLAQUE = { egout: [0, 0, .5, 1, 1, 1], regard: [.55, .56, .95, .94, .8, .38], avaloir: [.55, .07, .95, .43, .8, .36] };
+function sol(kind, x, z, y, ry = 0) {
+  const [u0, v0, u1, v1, w, d] = PLAQUE[kind], c = Math.cos(ry), s = Math.sin(ry), P = [], N = [], U = [];
+  const at = (a, b) => [x + a * c + b * s, y, z - a * s + b * c];
+  quad(P, N, U, at(-w / 2, d / 2), at(w / 2, d / 2), at(w / 2, -d / 2), at(-w / 2, -d / 2), [0, 1, 0], [u0, v0], [u1, v0], [u1, v1], [u0, v1]);
+  add(mk(P, N, U), plaqueM);
+}
+for (const [x, z] of [[1.25, 9.5], [-1.25, -16], [9.5, -1.25], [-16, 1.25], [-1.25, 19]]) sol('egout', x, z, .011);
+for (const [x, z, r] of [[2.2, 7.5, 1], [-2.2, -8.5, 1], [8.0, -2.2, 0], [-8.0, 2.2, 0], [2.2, -17, 1], [17, 2.2, 0]]) sol('avaloir', x, z, .011, r * Math.PI / 2);
+for (const [x, z, r] of [[3.9, -7.0, 1], [-3.9, 12.0, 1], [12.0, -3.9, 0], [-7.6, 3.9, 0]]) sol('regard', x, z, .003, r * Math.PI / 2);
+// mobilier : [nom de l'objet dans mobilier_v1.glb, x, z, rotation, teinte du cadre pour un vélo]
+const FURN = [], furnFree = (x, z, r = .3) => !solids.some(s => x + r > s.x0 && x - r < s.x1 && z + r > s.z0 && z - r < s.z1);
+const furn = (n, x, z, ry = 0, col) => {
+  FURN.push([n, x, z, ry, col]);
+  if (n === 'potelet') { solid(x - .07, x + .07, z - .07, z + .07, .9); obj(cyl, shadowM, x, .45, z, .05, .9, .05); }
+  else if (/^panneau/.test(n)) {
+    solid(x - .05, x + .05, z - .05, z + .05, 2.6); obj(cyl, shadowM, x, 1.3, z, .03, 2.6, .03);
+    obj(UB, shadowM, x, 2.25, z, Math.abs(Math.cos(ry)) * .5 + .01, .5, Math.abs(Math.sin(ry)) * .5 + .01);
+  } else if (n === 'borne') { solid(x - .16, x + .16, z - .16, z + .16, .8); obj(cyl, shadowM, x, .4, z, .1, .8, .1); }
+  else { const c = Math.abs(Math.cos(ry)) > .5, a = n === 'velo' ? .85 : .37, b = n === 'velo' ? .3 : .04;   // vélo, arceau
+    solid(x - (c ? a : b), x + (c ? a : b), z - (c ? b : a), z + (c ? b : a), n === 'velo' ? 1.1 : .8); }
+};
+// le long des bordures, après chaque passage piéton : un panneau « passage piéton » face aux voitures qui arrivent, puis des potelets
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+  const ns = sx === sz, ew = sx !== sz;   // panneau sur la bordure de l'axe nord-sud (ns) ou est-ouest (ew)
+  if (ns) furn('panneau_pieton', sx * 2.75, sz * 5.4, sz > 0 ? 0 : Math.PI);
+  for (const d of ns ? [6.2, 7.0] : [5.4, 6.2]) if (furnFree(sx * 2.75, sz * d)) furn('potelet', sx * 2.75, sz * d);
+  if (ew) furn('panneau_pieton', sx * 5.4, sz * 2.75, -sx * Math.PI / 2);
+  for (const d of ew ? [6.2, 7.0] : [5.4, 6.2]) if (furnFree(sx * d, sz * 2.75)) furn('potelet', sx * d, sz * 2.75);
+}
+furn('panneau_30', 2.75, 18.5, 0); furn('panneau_stat', -2.75, -18.5, Math.PI); furn('borne', 2.78, -7.5, Math.PI / 2);
+furn('velo', 2.82, 10.85, -Math.PI / 2, '#b0302a'); furn('velo', -9.95, 2.82, 0, '#24406b');
+furn('arceau', -19.4, 15.75); furn('velo', -19.4, 15.5, 0, '#2f6b3f'); furn('velo', -19.4, 16.02, Math.PI, '#1d1d1f');   // place des Muses, entre la fontaine et la ruelle
+
+const IMG = n => new THREE.ImageLoader().loadAsync(n);
+function grime(t, img, tags, k0) {   // salissures en multiplication, puis tags à la bombe sur les rideaux de fer
+  const c = t.image, g = c.getContext('2d');
+  g.globalCompositeOperation = 'multiply'; g.drawImage(img, 0, 0, c.width, c.height); g.globalCompositeOperation = 'source-over';
+  if (tags && t.userData.kinds) t.userData.kinds.forEach((k, i) => {
+    if (k !== 'shutter') return;
+    const n = (k0 + i) % 4, cx = i * 512 + 256; g.globalAlpha = .92;
+    g.drawImage(tags, (n % 2) * 512, (n >> 1) * 256, 512, 256, cx - 190, 200, 380, 190); g.globalAlpha = 1;
+  });
+  t.needsUpdate = true;
+}
+const texReady = Promise.all(['tex_asphalte_v1.jpg', 'tex_trottoir_v1.jpg', 'tex_bordure_v1.jpg', 'tex_salete_etage_v1.jpg', 'tex_salete_rdc_v1.jpg', 'tex_tags_v1.png', 'tex_plaques_v1.png'].map(n => IMG(window.__F && window.__F[n] || n))).then(([asph, side, kerbI, dU, dG, tags, plq]) => {
+  const swap = (t, img, r) => { t.dispose(); t.image = img; if (r) t.repeat.set(r, r); t.needsUpdate = true; };
+  swap(asphaltT, asph, .5); swap(sidewalkT, side, .25); swap(kerbT, kerbI); swap(plaqueT, plq);   // asphalte : tuile de 8 m (UV de 4 m) ; trottoir : 8 m (UV de 2 m)
+  STYLES.forEach((st, i) => { grime(st.up.map, dU); grime(st.gr.map, dG, tags, i); });
+}).catch(e => console.info('Textures Blender non chargées :', e.message));
+new GLTFLoader().loadAsync('mobilier_v1.glb').then(gl => {
+  const M = {}, mc = new Map();
+  gl.scene.traverse(o => {
+    if (!o.isMesh) return;
+    const g = o.geometry, ao = g.attributes.color;
+    if (ao && !g.userData.ao) { const a = new Float32Array(ao.count * 3); for (let i = 0; i < ao.count; i++) a.fill(.3 + .7 * ao.getX(i), i * 3, i * 3 + 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.userData.ao = 1; }
+    const m = o.material;
+    if (!mc.has(m)) mc.set(m, new THREE.MeshLambertMaterial({ name: m.name, color: m.color, vertexColors: !!ao }));
+    o.material = mc.get(m);
+  });
+  for (const o of gl.scene.children) M[o.name] = o;
+  for (const [n, x, z, ry, col] of FURN) {
+    if (!M[n]) continue;
+    const o = M[n].clone(); o.position.set(x, 0, z); o.rotation.y = ry;
+    if (col) o.traverse(k => { if (k.isMesh && k.material.name === 'cadre') { k.material = k.material.clone(); k.material.color.set(col); } });
+    o.updateMatrixWorld(true); o.traverse(k => k.matrixAutoUpdate = false); world.add(o);
+  }
+}).catch(e => console.info('Mobilier non chargé :', e.message));
+
 /* ---------- Boulangerie (îlot nord-ouest du carrefour) : entrée sur l'avenue, sortie par la ruelle du Four ---------- */
 const BK = { x0: -H, x1: -SW, z0: SW, z1: AL[0], t: .22, door: [-7.35, -6.15], back: [-10.0, -8.9], win: [-11.7, -8.1] };
 {
@@ -1079,7 +1159,7 @@ const nearGroup = new THREE.Group(); world.add(nearGroup);
 for (const [P, grp] of [[parts, world], [nearParts, nearGroup]]) for (const [mat, list] of P) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.matrixAutoUpdate = false; grp.add(m); }
 parts.clear(); nearParts.clear();
 // Éclairage précalculé dans Blender (ombres, occlusion, rebonds) : ville_<BAKE>.glb + ville_lumiere_<BAKE>.jpg à côté de la page.
-const BAKE = 'v11'; // à changer à chaque nouveau baking (fichiers ville_<BAKE>.glb / ville_lumiere_<BAKE>.jpg)
+const BAKE = 'v12'; // à changer à chaque nouveau baking (fichiers ville_<BAKE>.glb / ville_lumiere_<BAKE>.jpg)
 const LM_K = 2; // la texture d'éclairage est stockée à 1/LM_K pour ne pas saturer
 const nearMats = new Map(nearGroup.children.filter(m => m.material !== shadowM).map(m => [m.material.name, m.material]));
 let baked = false;
@@ -1097,7 +1177,7 @@ Promise.all([new GLTFLoader().loadAsync(`ville_${BAKE}.glb`), new THREE.TextureL
         lightMap: raw ? null : lm, lightMapIntensity: Math.PI * LM_K,
         envMap: src.envMap || null, reflectivity: src.reflectivity ?? 1, combine: src.combine ?? THREE.MultiplyOperation,
         transparent: src.transparent, opacity: src.opacity, side: src.side, depthWrite: src.depthWrite,
-        polygonOffset: src.polygonOffset, polygonOffsetFactor: src.polygonOffsetFactor,
+        polygonOffset: src.polygonOffset, polygonOffsetFactor: src.polygonOffsetFactor, alphaTest: src.alphaTest || 0,
       }));
     }
     o.material = cache.get(src);
@@ -3858,6 +3938,7 @@ function avgCol(t) {
   return n ? new THREE.Color().setRGB(r / n / 255, gg / n / 255, b / n / 255, THREE.SRGBColorSpace) : new THREE.Color(1, 1, 1);
 }
 async function exportNear() {
+  await texReady;
   const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
   const grp = new THREE.Group();
   for (const m of nearGroup.children) {
