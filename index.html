@@ -54,7 +54,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la ville…</p>
 <main id="menu">
   <h1>Quartier <span>VR</span></h1>
-  <p class="small" id="ver">Version 81 · déplacements des personnages plus fluides</p>
+  <p class="small" id="ver">Version 82 · poignets et chevilles articulés, démarche plus naturelle</p>
   <p class="lead">Un carrefour de 25 × 25 m à parcourir à pied, téléphone dans le casque : trois immeubles à deux étages, une tour de dix étages, deux ruelles pavées, des voitures qui circulent, des passants et une épicerie au rez-de-chaussée où l'on peut entrer.</p>
   <button id="go" class="primary" disabled>Entrer en VR – marcher pour de vrai</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -2358,6 +2358,7 @@ const TOPS = ['#c0392b', '#2e5c8a', '#f2b33d', '#4b7f52', '#ececec', '#30343a', 
 const BOTS = ['#2b3a55', '#3b3b3b', '#6d5a45', '#1f2a36', '#8a8f96', '#4a3f35'];
 const HAIR = ['#1e1611', '#3b2a1a', '#6b4a2b', '#b08a4a', '#8a8a8a', '#d9c07a'];
 const capsG = (r, l) => new THREE.CapsuleGeometry(r, l, 3, 10);
+const WRIST = [0, -.245, .015], ANKLE = [0, -.395, -.005];   // depuis le coude, depuis le genou (blender/personnages.py)
 function makePerson(kind = 'walk') {
   const h = 1.58 + rnd() * .3, skin = pick(SKIN), top = pick(TOPS), bot = pick(BOTS), hair = pick(HAIR), skirt = rnd() < .3, shoe = pick(['#1d1d1f', '#efefef', '#5a3a22', '#2b3a55']);
   const B = [
@@ -2379,6 +2380,10 @@ function makePerson(kind = 'walk') {
   // articulations (coude, genou) : remplies par les pièces modélisées dans Blender
   const joint = (pv, y) => { const g = new THREE.Group(); g.position.set(0, y, .005); g.add(new THREE.Mesh(new THREE.BufferGeometry(), pedMat)); pv.add(g); return g; };
   P.elb = P.arms.map(a => joint(a, -.29)); P.knee = P.legs.map(l => joint(l, -.45));
+  // poignet (main) et cheville (chaussure) : articulations ajoutées, remplies elles aussi par les pièces Blender
+  P.wri = P.elb.map(e => { const g = joint(e, WRIST[1]); g.position.z = WRIST[2]; return g; });
+  P.ank = P.knee.map(k => { const g = joint(k, ANKLE[1]); g.position.z = ANKLE[2]; return g; });
+  P.jt = { wv: 0, pa: [0, 0] };
   root.scale.setScalar(P.k);
   P.look = { skin, top, bot, hair, shoe, skirt, longH }; people.push(P); if (persParts) dressPerson(P);
   return P;
@@ -2434,8 +2439,10 @@ function dressPerson(P) {
   const up = veste ? ['manche_haut_veste'] : short ? ['manche_courte', 'biceps'] : ['manche_haut'], low = [veste ? 'manche_bas_veste' : short ? 'avant_bras' : 'manche_bas', 'main'];
   const nu = n => collant ? [n, 'collant'] : n, thigh = [o.skirt ? nu('cuisse_nue') : 'cuisse_pantalon'], shin = [o.skirt ? nu('tibia_nu') : 'tibia_pantalon', 'chaussure', 'semelle'];
   setGeo(P.body, body, col);
-  P.arms.forEach((A, i) => { setGeo(A.children[0], up, col); setGeo(P.elb[i].children[0], low, col); });
-  P.legs.forEach((Lg, i) => { setGeo(Lg.children[0], thigh, col); setGeo(P.knee[i].children[0], shin, col); });
+  // main sur le poignet, chaussure sur la cheville (pièces Blender dont l'origine est le coude / le genou : décalées vers la nouvelle articulation)
+  const onJoint = (J, names, o) => { const m = J.children[0]; m.geometry.dispose(); m.geometry = persGeo(names, col).translate(0, -o[1], -o[2]); };
+  P.arms.forEach((A, i) => { setGeo(A.children[0], up, col); setGeo(P.elb[i].children[0], low.filter(n => n !== 'main'), col); onJoint(P.wri[i], ['main'], WRIST); });
+  P.legs.forEach((Lg, i) => { setGeo(Lg.children[0], thigh, col); setGeo(P.knee[i].children[0], shin.filter(n => n !== 'chaussure' && n !== 'semelle'), col); onJoint(P.ank[i], ['chaussure', 'semelle'], ANKLE); });
 }
 new GLTFLoader().loadAsync('personnages_v2.glb').then(gl => {
   const P = {}; gl.scene.updateMatrixWorld(true);
@@ -2491,7 +2498,7 @@ const mates = [];
     const P = makePerson(); Object.assign(P.look, { top: '#1e2a40', bot: '#1a2030', shoe: '#111114', skirt: false, longH: false, fem: false });
     const gunM = new THREE.Mesh(new THREE.BoxGeometry(.04, .2, .07), lam(0x1a1a1a)); gunM.position.set(side > 0 ? -.03 : .03, -.66, .04); P.arms[side > 0 ? 0 : 1].add(gunM);
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(.11, .115, .06, 14), lam(0x141c2c)); cap.position.set(0, 1.76, 0); P.body.add(cap);   // casquette
-    P.root.position.set(0, 0, 0); UGG[-3].add(P.root);
+    P.gun = true; P.root.position.set(0, 0, 0); UGG[-3].add(P.root);
     mates.push({ P, side, path: [], tgt: null, ph: 0, v: 0, face: 0 });
   }
   seed = s0;
@@ -2563,7 +2570,8 @@ function updateTeam(dt) {
     m.v += (Math.min(1, (m.sp || 0) / 2.2) - m.v) * Math.min(1, dt * 8); m.ph += dt * (3 + 6 * m.v) * m.v;
     const sw = Math.sin(m.ph) * .55 * m.v;
     P.legs[0].rotation.x = sw - .25 * (1 - m.v); P.legs[1].rotation.x = -sw - .1 * (1 - m.v);
-    P.knee[0].rotation.x = .35 + Math.max(0, -sw) * .8; P.knee[1].rotation.x = .3 + Math.max(0, sw) * .8;
+    const kr = u => Math.max(0, -Math.cos(u)) ** 1.4 * 1.1 + .12 * Math.max(0, Math.sin(u)) ** 2;
+    P.knee[0].rotation.x = .35 * (1 - m.v) + m.v * kr(m.ph); P.knee[1].rotation.x = .3 * (1 - m.v) + m.v * kr(m.ph + Math.PI);
     P.body.rotation.x = .18 + .08 * m.v; P.root.position.y = lvl(-3) - .06 * (1 - m.v);
     for (const k of [0, 1]) { P.arms[k].rotation.x = -1.35; P.arms[k].rotation.z = (k ? -1 : 1) * .3; P.elb[k].rotation.x = -.15; }
   });
@@ -2701,9 +2709,24 @@ function blocked(p, x, z, me) {
   return Math.hypot(headMap.x - x, headMap.z - z) < .7;
 }
 // coudes et genoux pendant la marche : le genou plie quand la jambe revient vers l'avant, l'avant-bras accompagne le bras
+// poignets et chevilles, pour tout le monde, après les poses : pied presque à plat au sol (décollé du talon en fin de pas),
+// main qui suit le mouvement du bras avec un léger retard
+function wristsAnkles(P, dt) {
+  if (!P.wri || !P.root.visible) return;
+  for (const k of [0, 1]) {
+    const L = P.legs[k].rotation.x, K = P.knee[k].rotation.x, A = P.ank[k];
+    const heel = Math.max(0, L - .15) * 1.1;   // jambe loin derrière : le talon se lève
+    A.rotation.x += (-(L + K) * .92 + heel - A.rotation.x) * Math.min(1, dt * 14);
+    const arm = P.arms[k].rotation.x + P.elb[k].rotation.x, w = (arm - P.jt.pa[k]) / Math.max(dt, 1e-3); P.jt.pa[k] = arm;
+    const tgt = P.gun ? 0 : -.1 + Math.max(-.45, Math.min(.45, w * .07));
+    P.wri[k].rotation.x += (tgt - P.wri[k].rotation.x) * Math.min(1, dt * 9);
+  }
+}
 function bendJoints(p, a, elbows = true) {
   const c = Math.cos(p.ph), s = Math.sin(p.ph);
-  p.knee[0].rotation.x = a * (.08 + .8 * Math.max(0, -c)); p.knee[1].rotation.x = a * (.08 + .8 * Math.max(0, c));
+  // genou : petit amorti quand le pied se pose, grande flexion (courbe douce) quand la jambe passe vers l'avant
+  const kf = u => .07 + .1 * Math.max(0, Math.sin(u)) ** 2 + .72 * Math.max(0, -Math.cos(u)) ** 1.6;
+  p.knee[0].rotation.x = a * kf(p.ph); p.knee[1].rotation.x = a * kf(p.ph + Math.PI);
   if (elbows) { p.elb[0].rotation.x = -(.12 + .3 * a) - .3 * a * Math.max(0, s); p.elb[1].rotation.x = -(.12 + .3 * a) - .3 * a * Math.max(0, -s); }
 }
 // position sur le trajet, avec les coins arrondis (courbe sur 0,9 m de part et d'autre du coin, sauf là où l'on s'arrête)
@@ -3159,7 +3182,7 @@ function insideSolid(p) { for (const s of p.y < -1 ? ugSolids[p.y < lvl(-2) - .3
 function updateWorld(dt) {
   const ag = agentPts();
   updateTraffic(dt, ag); for (const c of myCars) dynSolids.push(carBox(c)); updateCarLooks(dt);
-  updatePeds(dt); updateIdlers(dt, performance.now() / 1000); updateTeam(dt); updateCashier(dt); updateElevator(dt); updateFall(dt); updateGround(dt); updateFolk(dt); updateEnv(dt); waterT.offset.y += dt * 1.4;
+  updatePeds(dt); updateIdlers(dt, performance.now() / 1000); updateTeam(dt); for (const P of people) wristsAnkles(P, dt); updateCashier(dt); updateElevator(dt); updateFall(dt); updateGround(dt); updateFolk(dt); updateEnv(dt); waterT.offset.y += dt * 1.4;
   const d = Math.min(...ag.map(p => Math.hypot(p.x - SH.x0, p.z - SH.dz)));
   doorT += ((d < 2.6 ? 1 : 0) - doorT) * Math.min(1, dt * 2.5);
   const e = doorT * doorT * (3 - 2 * doorT);
