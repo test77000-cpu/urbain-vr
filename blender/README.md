@@ -13,8 +13,8 @@ en temps réel.
 pip install bpy            # Blender en module Python (ou utiliser blender -b -P ... -- arguments)
 python3 -m http.server 8123 --directory ..      # dans un autre terminal : les textures se chargent par un serveur local
 node exporter.js http://localhost:8123/index.html near.glb
-python bake_lumiere.py near.glb ../ville_v12.glb ../ville_lumiere_v12.jpg 6144 192
-# puis passer BAKE à 'v12' dans index.html, mettre à jour sw.js et supprimer les anciens fichiers
+python bake_lumiere.py near.glb ../ville_v13.glb ../ville_lumiere_v13.jpg 6144 192
+# puis passer BAKE à 'v13' dans index.html, mettre à jour sw.js et supprimer les anciens fichiers
 ```
 
 Le baking final (6144 px, 192 échantillons, 4 rebonds) prend un peu plus d'une heure sur 4 cœurs ; l'image est débruitée
@@ -34,13 +34,17 @@ se raccorde bord à bord), « cuits » dans une image par Cycles ; les tags et l
   de fenêtres, coins, bandeaux, pied de mur éclaboussé et moussu) ;
 - `tex_tags_v1.png` : quatre tags à la bombe (contour, coulures), posés sur les rideaux de fer ;
 - `tex_plaques_v1.png` : plaque d'égout en fonte, regard en béton, grille d'avaloir, posés à plat sur la chaussée et les trottoirs.
+- `tex_herbe_v1.jpg` (tuile de 4 m) : pelouse du parc (brins, trèfle, herbe sèche, terre à nu, pâquerettes).
+- `tex_gravier_v1.jpg` (tuile de 4 m) : gravier stabilisé de l'allée et de la promenade du parc.
+- `tex_touffes_v1.png` : quatre touffes d'herbe vues de côté (brins modélisés, deux avec des fleurs des champs), fond transparent,
+  posées en plans croisés sur la pelouse et les buttes.
 
 `mobilier.py` → `mobilier_v1.glb` : potelet en fonte, arceau à vélos, vélo de ville (roues à rayons, garde-boue, porte-bagages ;
 la page change la teinte du matériau `cadre`), panneaux « passage piéton », « zone 30 », « stationnement interdit » (pictogrammes modélisés),
 borne à incendie ; ombre des creux dans les couleurs de sommets. Comme les platanes, chaque objet laisse une silhouette `ombre_seule` pour le baking.
 
 ```
-ONLY=asphalte,trottoir python textures_ville.py ..   # ONLY : asphalte, trottoir, bordure, salete, tags, plaques (tout si absent)
+ONLY=asphalte,trottoir python textures_ville.py ..   # ONLY : asphalte, trottoir, bordure, salete, tags, plaques, herbe, gravier, touffes (tout si absent)
 python mobilier.py ../mobilier_v1.glb
 ```
 

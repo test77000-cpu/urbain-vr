@@ -1,6 +1,7 @@
 # Textures de la ville dessinées dans Blender : asphalte rapiécé (gravillons, fissures, rustines, taches d'huile),
 # trottoir en dalles usées (taches, chewing-gums, dalles fendues), bordures en granit, salissures des façades
-# (coulures sous les appuis de fenêtres, pied de mur éclaboussé), tags, plaques d'égout, regard et avaloir.
+# (coulures sous les appuis de fenêtres, pied de mur éclaboussé), tags, plaques d'égout, regard et avaloir ;
+# pour le parc : pelouse (brins, trèfle, herbe sèche, pâquerettes), allée en gravier, touffes d'herbe (brins modélisés).
 # Les motifs sont des nœuds de matériaux (bruits et cellules en 4D, pour qu'ils se raccordent bord à bord),
 # « cuits » dans une image par Cycles ; tags et plaques sont modélisés puis rendus vus de face.
 # Usage : python textures_ville.py ..    (écrit les fichiers tex_*_v1.* dans le dossier donné)
@@ -305,6 +306,74 @@ def plaques():
     sun = bpy.data.lights.new('s', 'SUN'); sun.energy = 1.2; so = bpy.data.objects.new('s', sun); scn.collection.objects.link(so); so.rotation_euler = (.7, .3, .8)
     path = os.path.join(DST, 'tex_plaques_%s.png' % V); scn.render.filepath = path; bpy.ops.render.render(write_still=True); print('plaques', os.path.getsize(path))
 
+# ---------- pelouse : tuile de 4 m (1024 px) ----------
+def herbe(g):
+    P = g.per(1, 1)
+    # brins : bruits très étirés dans deux directions, mêlés
+    b1 = g.noise(g.per(1, .18, .1, .3), 420, 2, .6); b2 = g.noise(g.per(.18, 1, .6, .2), 420, 2, .6)
+    b3 = g.noise(g.per(.6, .12, .35, .8), 700, 1, .5)
+    blade = g.m('MAXIMUM', b1, b2); blade = g.add(g.mul(blade, .7), g.mul(b3, .3))
+    low = g.noise(g.per(1, 1, .2, .6), 2.6, 4, .55)                     # zones plus ou moins vertes
+    dry = g.sstep(.6, .74, g.noise(g.per(1, 1, .7, .1), 4.5, 3, .6))    # herbe sèche
+    clov = g.sstep(.5, .68, g.noise(g.per(1, 1, .45, .9), 11, 3, .6))  # touffes de trèfle, plus sombres
+    soil = g.mul(g.sstep(.72, .8, g.noise(g.per(1, 1, .05, .45), 9, 3, .6)), g.sstep(.5, .7, low))   # terre à nu par endroits
+    # pâquerettes : petites taches blanches à cœur jaune, rares
+    dd = g.vor(g.per(1, 1, .33, .91), 140, 'F1', 1, 'Distance'); dc = g.vor(g.per(1, 1, .33, .91), 140, 'F1', 1, 'Color')
+    sc = g.N.new('ShaderNodeSeparateColor'); g.link(sc.inputs[0], dc)
+    daisy = g.mul(g.lt(sc.outputs[0], .05), g.lt(dd, .075)); heart = g.mul(daisy, g.lt(dd, .03))
+    col = g.vmix((.075, .16, .03), (.16, .3, .05), low)                    # vert foncé → vert tendre
+    col = g.vmix(col, (.3, .27, .08), g.mul(dry, .75))
+    col = g.vmix(col, (.06, .15, .035), g.mul(clov, .3))
+    col = g.vmix(col, (.11, .075, .035), g.mul(soil, .7))
+    col = g.vscale(col, g.add(.5, g.mul(blade, 1.0)))
+    col = g.vmix(col, (.85, .85, .8), g.mul(daisy, .9)); col = g.vmix(col, (.9, .65, .05), heart)
+    g.out(col)
+
+# ---------- allée en gravier stabilisé : tuile de 4 m (1024 px) ----------
+def gravier(g):
+    P = g.per(1, 1)
+    d = g.vor(P, 110, 'F1', 1, 'Distance'); c = g.vor(P, 110, 'F1', 1, 'Color')
+    sc = g.N.new('ShaderNodeSeparateColor'); g.link(sc.inputs[0], c)
+    d2 = g.vor(g.per(1, 1, .4, .2), 240, 'F1', 1, 'Distance')
+    fine = g.noise(P, 700, 2, .6); low = g.noise(g.per(1, 1, .3, .7), 3, 4, .55)
+    damp = g.sstep(.6, .75, g.noise(g.per(1, 1, .8, .4), 5, 3, .6))
+    pebble = g.sub(1, g.sstep(.2, .55, d))                              # cailloux : bombés au centre
+    v = g.add(.8, g.mul(g.sub(sc.outputs[0], .5), .55))
+    v = g.mul(v, g.add(.55, g.mul(pebble, .55))); v = g.mul(v, g.add(.9, g.mul(d2, .15)))
+    v = g.mul(v, g.add(.85, g.mul(fine, .25))); v = g.mul(v, g.add(.88, g.mul(low, .2))); v = g.mul(v, g.sub(1, g.mul(damp, .2)))
+    col = g.vmix((.5, .42, .29), (.42, .4, .36), sc.outputs[1])
+    g.out(g.vscale(col, v))
+
+# ---------- touffes d'herbe vues de côté (brins modélisés), fond transparent : atlas de 4 touffes 256 × 256 ----------
+def touffes():
+    W, H = 1024, 256
+    ortho_scene(W, H, 4.0)   # 4 × 1 unités : une touffe par carré de 1 × 1
+    cam = scn.camera; cam.location = (0, -10, .5); cam.rotation_euler = (math.pi / 2, 0, 0)
+    rnd = random.Random(11)
+    mats = [emis('h%d' % i, c) for i, c in enumerate([(.05, .13, .025), (.09, .2, .035), (.14, .28, .05), (.22, .3, .07), (.3, .3, .1)])]
+    flw = [emis('f0', (.9, .88, .82)), emis('f1', (.95, .75, .1)), emis('f2', (.55, .35, .8))]
+    for t in range(4):
+        cx = -1.5 + t; bm = bmesh.new(); n = 70 + t * 15
+        for k in range(n):
+            x0 = cx + rnd.gauss(0, .14); h = rnd.uniform(.35, .95) * (1 - abs(x0 - cx) * 1.6); lean = rnd.uniform(-.35, .35) + (x0 - cx) * 1.2
+            w = rnd.uniform(.012, .022); seg = 5; pts = []
+            for j in range(seg + 1):
+                s_ = j / seg; pts.append((x0 + lean * s_ * s_ * h, rnd.uniform(-.2, .2), h * s_, w * (1 - s_)))
+            vs = []
+            for (x, y, z, ww) in pts: vs.append((bm.verts.new((x - ww, y, z)), bm.verts.new((x + ww, y, z))))
+            for j in range(seg):
+                f = bm.faces.new((vs[j][0], vs[j][1], vs[j + 1][1], vs[j + 1][0])); f.material_index = min(4, int(rnd.random() * 2 + 3 * (pts[j][2] / max(h, .01))))
+        me = bpy.data.meshes.new('t%d' % t); bm.to_mesh(me); ob = bpy.data.objects.new('t%d' % t, me); scn.collection.objects.link(ob)
+        for m in mats: me.materials.append(m)
+        if t >= 2:   # fleurs des champs sur deux touffes
+            for k in range(5 if t == 2 else 3):
+                bpy.ops.mesh.primitive_circle_add(vertices=10, radius=.035, fill_type='TRIFAN', location=(cx + rnd.uniform(-.25, .25), -.3, rnd.uniform(.45, .7)), rotation=(math.pi / 2, 0, 0))
+                fo = bpy.context.active_object; fo.data.materials.append(flw[(t + k) % 3])
+                bpy.ops.mesh.primitive_circle_add(vertices=8, radius=.012, fill_type='TRIFAN', location=(fo.location.x, -.32, fo.location.z), rotation=(math.pi / 2, 0, 0))
+                bpy.context.active_object.data.materials.append(flw[1] if (t + k) % 3 != 1 else flw[0])
+    scn.cycles.samples = 16
+    path = os.path.join(DST, 'tex_touffes_%s.png' % V); scn.render.filepath = path; bpy.ops.render.render(write_still=True); print('touffes', os.path.getsize(path))
+
 ONLY = os.environ.get('ONLY', '')
 def want(n): return not ONLY or n in ONLY.split(',')
 if want('asphalte'): bake('tex_asphalte_' + V, 2048, 2048, asphalte)
@@ -313,3 +382,6 @@ if want('bordure'): bake('tex_bordure_' + V, 1024, 256, bordure)
 if want('salete'): bake('tex_salete_etage_' + V, 512, 512, salete_etage); bake('tex_salete_rdc_' + V, 2048, 461, salete_rdc)
 if want('tags'): tags()
 if want('plaques'): plaques()
+if want('herbe'): bake('tex_herbe_' + V, 1024, 1024, herbe)
+if want('gravier'): bake('tex_gravier_' + V, 1024, 1024, gravier)
+if want('touffes'): touffes()

@@ -5,7 +5,7 @@
 <meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quartier VR</title>
-<meta name="claude:search" content="Jeu de réalité virtuelle pour smartphone placé dans un casque : un carrefour urbain de 25 × 25 mètres que l'on parcourt en marchant réellement, la position étant suivie par la caméra du téléphone. Rues, ruelles pavées, trottoirs, passages piétons, voitures qui circulent et passants animés, trois immeubles à deux étages, une tour de dix étages et une épicerie au rez-de-chaussée dans laquelle on entre. Mode aperçu à l'écran au clavier, à la souris ou au doigt.">
+<meta name="claude:search" content="Jeu de réalité virtuelle pour smartphone placé dans un casque : un carrefour urbain de 25 × 25 mètres que l'on parcourt en marchant réellement, la position étant suivie par la caméra du téléphone. Rues, ruelles pavées, trottoirs, passages piétons, voitures qui circulent et passants animés, trois immeubles à deux étages, une tour de dix étages et une épicerie au rez-de-chaussée dans laquelle on entre. Au nord, un parc de 25 × 25 mètres (pelouse vallonnée, allée de platanes) où l'on passe dans le casque en faisant demi-tour sur place au bout de la rue. Mode aperçu à l'écran au clavier, à la souris ou au doigt.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0e161e">
 <link rel="icon" href="icone-192.png">
@@ -54,7 +54,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la ville…</p>
 <main id="menu">
   <h1>Quartier <span>VR</span></h1>
-  <p class="small" id="ver">Version 72 · toit de la tour sur la carte, parcours avec passerelles et dénivelés</p>
+  <p class="small" id="ver">Version 73 · parc au nord avec buttes et allée de platanes, demi-tour dans le casque</p>
   <p class="lead">Un carrefour de 25 × 25 m à parcourir à pied, téléphone dans le casque : trois immeubles à deux étages, une tour de dix étages, deux ruelles pavées, des voitures qui circulent, des passants et une épicerie au rez-de-chaussée où l'on peut entrer.</p>
   <button id="go" class="primary" disabled>Entrer en VR – marcher pour de vrai</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -310,6 +310,29 @@ const awningT = tex(256, 64, g => {
 /* ---------- Construction : géométries fusionnées par matériau ---------- */
 // La géométrie proche (|x|,|z| < NEAR) reçoit l'éclairage précalculé dans Blender ; le reste du décor reste éclairé en temps réel.
 const NEAR = 22;
+// Parc au nord (blender/textures_ville.py pour l'herbe, le gravier et les touffes) : 25 × 25 m juste après la zone, au bout de la rue nord.
+// Ce que la ville construisait à cet endroit (rue, ruelle, immeubles, réverbères…) est écarté ici ; le parc est construit à part (parkG).
+const PARK = { x0: -H, x1: H, z0: -38, z1: -H };
+const inPark = (x, z, m = 0) => x > PARK.x0 - m && x < PARK.x1 + m && z > PARK.z0 - m && z < PARK.z1 + m;
+let parkBuild = false;   // pendant la construction du parc : pas de filtre
+const boxInPark = (x0, x1, z0, z1) => !parkBuild && x0 > PARK.x0 - .01 && x1 < PARK.x1 + .01 && z0 > PARK.z0 - .01 && z1 < PARK.z1 + .01;
+const outPark = (x0, x1, z0, z1, y = 0) => {   // rectangle privé de la partie dans le parc (au plus 4 morceaux)
+  if (parkBuild || y < -.5 || x1 <= PARK.x0 || x0 >= PARK.x1 || z1 <= PARK.z0 || z0 >= PARK.z1) return [[x0, x1, z0, z1]];
+  const r = [], a = Math.max(z0, PARK.z0), b = Math.min(z1, PARK.z1);
+  if (z0 < PARK.z0) r.push([x0, x1, z0, PARK.z0]); if (z1 > PARK.z1) r.push([x0, x1, PARK.z1, z1]);
+  if (x0 < PARK.x0) r.push([x0, PARK.x0, a, b]); if (x1 > PARK.x1) r.push([PARK.x1, x1, a, b]);
+  return r;
+};
+// relief : buttes de 2 m au plus de part et d'autre de l'allée ; allée, promenade, bords et bout nord restent plats
+const HILLS = [[-7.6, -20.2, 3.8, 1.4], [-8.3, -28.4, 4.4, 2.0], [-7.0, -34.2, 3.0, .9], [7.9, -21.4, 4.2, 1.8], [8.5, -29.8, 3.6, 1.15], [7.2, -34.6, 2.6, .7], [-9.6, -24.2, 2.2, .6], [10.1, -25.6, 2.4, .8]];
+const pkS = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function parkH(x, z) {
+  if (!inPark(x, z)) return 0;
+  const ax = Math.abs(x), m = pkS(3.7, 5.2, ax) * pkS(11.9, 10.9, ax) * pkS(-15.3, -16.6, z) * pkS(-36.6, -35.4, z);
+  if (m <= 0) return 0;
+  let h = 0; for (const [cx, cz, r, k] of HILLS) { const d = Math.hypot(x - cx, z - cz); if (d < r) { const c = .5 + .5 * Math.cos(Math.PI * d / r); h += k * c * c; } }
+  return Math.min(2, h) * m;
+}
 const parts = new Map(), nearParts = new Map();
 let matN = 0;
 let tParts = null, tY = 0;   // si tParts : géométrie mise de côté (intérieur de la tour), décalée de tY en hauteur
@@ -317,6 +340,7 @@ function add(g, mat) {
   if (g.index) g = g.toNonIndexed();
   if (tParts) { if (tY) g.translate(0, tY, 0); if (!tParts.has(mat)) tParts.set(mat, []); tParts.get(mat).push(g); return; }
   g.computeBoundingBox(); const b = g.boundingBox;
+  if (b.max.y > -.5 && boxInPark(b.min.x, b.max.x, b.min.z, b.max.z)) return;   // remplacé par le parc
   const near = b.min.x > -NEAR - .01 && b.max.x < NEAR + .01 && b.min.z > -NEAR - .01 && b.max.z < NEAR + .01;
   const P = near ? nearParts : parts;
   if (near && !mat.name) mat.name = 'M' + (matN++);
@@ -333,7 +357,7 @@ function obj(geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) 
 }
 const blk = (x0, x1, y0, y1, z0, z1, mat) => { for (const [a, b] of cut(x0, x1)) for (const [c, d] of cut(z0, z1)) obj(UB, mat, (a + b) / 2, (y0 + y1) / 2, (c + d) / 2, b - a, y1 - y0, d - c); };
 const solids = [], roofs = [], facades = [], ugSolids = { '-1': [], '-2': [] };   // roofs : dessus des immeubles (pour l'hélicoptère) ; facades : pour les balcons et les fenêtres éclairées
-const solid = (x0, x1, z0, z1, y1 = 99) => solids.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), y1 });
+const solid = (x0, x1, z0, z1, y1 = 99) => { const a = Math.min(x0, x1), b = Math.max(x0, x1), c = Math.min(z0, z1), d = Math.max(z0, z1); if (!boxInPark(a, b, c, d)) solids.push({ x0: a, x1: b, z0: c, z1: d, y1 }); };
 
 function quad(P, N, U, a, b, c, d, n, ua, ub, uc, ud) {
   for (const [p, u] of [[a, ua], [b, ub], [c, uc], [a, ua], [c, uc], [d, ud]]) { P.push(...p); N.push(...n); U.push(...u); }
@@ -345,7 +369,7 @@ function mk(P, N, U) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
   return g;
 }
-const addF = (x0, x1, z0, z1, y, ts, mat) => { for (const [a, b] of cut(x0, x1)) for (const [c, d] of cut(z0, z1)) add(flat(a, b, c, d, y, ts), mat); };
+const addF = (x0, x1, z0, z1, y, ts, mat) => { for (const [p, q, r, t] of outPark(x0, x1, z0, z1, y)) for (const [a, b] of cut(p, q)) for (const [c, d] of cut(r, t)) add(flat(a, b, c, d, y, ts), mat); };
 // 4 façades d'un volume, UV en « travées »
 function sides(x0, x1, z0, z1, y0, y1, us, vs, uo = 0) {
   const P = [], N = [], U = [], vh = (y1 - y0) / vs;
@@ -425,7 +449,7 @@ const trunkG = new THREE.CylinderGeometry(.1, .17, 1, 10), flareG = new THREE.Cy
 const shadowM = lam(0x000000); shadowM.name = 'ombre_seule'; shadowM.visible = false;
 const TREES = [];
 function tree(x, z, s = .9 + rnd() * .25) {
-  const ry = rnd() * 6, B = L(x, 0, z, 0, ry, 0, s, s, s); TREES.push({ x, z, s, ry });
+  const ry = rnd() * 6, B = L(x, 0, z, 0, ry, 0, s, s, s); if (!boxInPark(x, x, z, z)) TREES.push({ x, z, s, ry });
   part(trunkG, shadowM, B, L(0, 1.4, 0, 0, 0, 0, 1, 2.8, 1)); part(flareG, shadowM, B, L(0, .15, 0));
   for (let i = 0; i < 4; i++) {
     const a = i * 1.57 + rnd() * .6, tilt = .55 + rnd() * .3, len = 1.1 + rnd() * .4, dx = Math.sin(tilt) * Math.cos(a), dy = Math.cos(tilt), dz = -Math.sin(tilt) * Math.sin(a);
@@ -452,12 +476,14 @@ function lantern(B, x, y, z, s = 1) {
   part(lantG, lampGlow, B, L(x, y - .1 * s, z, 0, 0, 0, s, s, s)); part(botG, ironM, B, L(x, y - .3 * s, z, 0, 0, 0, s, s, s));
 }
 function lamp(x, z, ax, az) {
+  if (boxInPark(x, x, z, z)) return;
   const B = L(x, 0, z, 0, Math.atan2(-az, ax), 0);
   part(poleG, ironM, B); part(armG, ironM, B); lantern(B, .8, 3.95, 0);
   { const n = Math.hypot(ax, az) || 1; LAMPS.push({ x: x + .8 * ax / n, y: 3.85, z: z + .8 * az / n }); }
   solid(x - .17, x + .17, z - .17, z + .17, 4.4);
 }
 const wallLamp = (x, z, nx, nz) => {
+  if (boxInPark(x, x, z, z)) return;
   const B = L(x, 0, z, 0, Math.atan2(-nz, nx), 0);
   part(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new V3(0, 3.15, 0), new V3(.15, 3.35, 0), new V3(.4, 3.3, 0)), 8, .02, 5), ironM, B);
   part(UB, ironM, B, L(.01, 3.15, 0, 0, 0, 0, .03, .18, .12)); lantern(B, .4, 2.98, 0, .7);
@@ -527,7 +553,7 @@ addF(RD, FAR, -RD, RD, 0.008, 4, asphalt);
 // bordures en granit (texture tex_bordure, 2 m de long ; v de 0 au pied à 1 à l'arête)
 const kerbT = tex(4, 4, g => { g.fillStyle = '#a9a59d'; g.fillRect(0, 0, 4, 4); });
 const curb = tmat(kerbT);
-const kerb = (x0, x1, z0, z1) => { for (const [a, b] of cut(x0, x1)) for (const [c, d] of cut(z0, z1)) { add(sides(a, b, c, d, 0, .12, 2, .12), curb); add(flat(a, b, c, d, .12, 2), curb); } };
+const kerb = (x0, x1, z0, z1) => { for (const [p, q, r, t] of outPark(x0, x1, z0, z1)) for (const [a, b] of cut(p, q)) for (const [c, d] of cut(r, t)) { add(sides(a, b, c, d, 0, .12, 2, .12), curb); add(flat(a, b, c, d, .12, 2), curb); } };
 for (const s of [-1, 1]) {
   kerb(s * RD - .08, s * RD + .08, -FAR, -RD); kerb(s * RD - .08, s * RD + .08, RD, FAR);
   kerb(-FAR, -RD, s * RD - .08, s * RD + .08); kerb(RD, FAR, s * RD - .08, s * RD + .08);
@@ -562,6 +588,7 @@ const TOWER = { up: tmat(towerTex), gr: tmat(groundTex('#8c949a', ['lobby', 'lob
 const GH = 3.6, FH = 3;
 function building(x0, x1, z0, z1, floors, st, o = {}) {
   const top = GH + floors * FH, uo = o.uo ?? rnd() * 4;
+  if (!parkBuild && x0 < PARK.x1 && x1 > PARK.x0 && z0 < PARK.z1 && z1 > PARK.z0) { if (z0 < PARK.z0 - 3) z1 = PARK.z0; else return top; }   // le parc
   if (!o.noGround) add(sides(x0, x1, z0, z1, 0, GH, 16, GH, uo), st.gr);
   add(sides(x0, x1, z0, z1, GH, top, 3, FH, 0.5), st.up);
   if (!o.noCap) { add(flat(x0, x1, z0, z1, top, 4), roofM); blk(x0 - .22, x1 + .22, top, top + .4, z0 - .22, z1 + .22, st.cor); }
@@ -642,6 +669,10 @@ const PAD = { cx: CAP.x0 - 1.2 - 4, cz: -8.5, r: 4 }, GANG = { x0: CAP.x0 - 1.2 
   strut(new V3(GANG.x0 + .4, RT - .12, (GANG.z0 + GANG.z1) / 2), new V3(CAP.x0 - .02, RT - 2.2, (GANG.z0 + GANG.z1) / 2), .07, beam);
 }
 building(SW, H, -H, -SW, 2, STYLES[0], { noGround: true, noSolid: true });          // immeuble de l'épicerie
+{ // son rez-de-chaussée côté nord, face au parc (devantures, comme sur la rue)
+  const P = [], N = [], U = []; quad(P, N, U, [H, 0, -H - .02], [SW, 0, -H - .02], [SW, GH, -H - .02], [H, GH, -H - .02], [0, 0, -1], [.1, 0], [.6, 0], [.6, 1], [.1, 1]);
+  parkBuild = true; add(mk(P, N, U), STYLES[0].gr); parkBuild = false;
+}
 // Ruelles (2,2 m) : à l'ouest (sud-ouest) et au sud (sud-est), du carrefour jusqu'au bord de la scène
 const AL = [7.4, 9.6];
 building(-H, -SW, SW, AL[0], 2, STYLES[1], { noGround: true, noSolid: true });
@@ -985,6 +1016,7 @@ for (const [x, z, r] of [[3.9, -7.0, 1], [-3.9, 12.0, 1], [12.0, -3.9, 0], [-7.6
 // mobilier : [nom de l'objet dans mobilier_v1.glb, x, z, rotation, teinte du cadre pour un vélo]
 const FURN = [], furnFree = (x, z, r = .3) => !solids.some(s => x + r > s.x0 && x - r < s.x1 && z + r > s.z0 && z - r < s.z1);
 const furn = (n, x, z, ry = 0, col) => {
+  if (boxInPark(x, x, z, z)) return;
   FURN.push([n, x, z, ry, col]);
   if (n === 'potelet') { solid(x - .07, x + .07, z - .07, z + .07, .9); obj(cyl, shadowM, x, .45, z, .05, .9, .05); }
   else if (/^panneau/.test(n)) {
@@ -1159,8 +1191,101 @@ const balconySpots = [], litWins = [];
 const nearGroup = new THREE.Group(); world.add(nearGroup);
 for (const [P, grp] of [[parts, world], [nearParts, nearGroup]]) for (const [mat, list] of P) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.matrixAutoUpdate = false; grp.add(m); }
 parts.clear(); nearParts.clear();
+/* ---------- Parc au nord : pelouse vallonnée (buttes de 2 m au plus), allée de platanes en deux rangées (25 m), bancs, réverbères, haies ----------
+   Éclairé en temps réel (hors éclairage précalculé). Textures : tex_herbe, tex_gravier, tex_touffes (blender/textures_ville.py). */
+const parkG = new THREE.Group(); world.add(parkG);
+const PTREES = [], TURN = { x: 0, z: -11.6, r: .8 };   // TURN : repère du demi-tour, au bout de la rue nord
+{
+  parkBuild = true;
+  let ps = 9001; const pr = () => { ps = ps + 0x6D2B79F5 | 0; let t = Math.imul(ps ^ ps >>> 15, 1 | ps); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const ptex = (n, col) => { const t = tex(4, 4, g => { if (col) { g.fillStyle = col; g.fillRect(0, 0, 4, 4); } }); IMG(window.__F && window.__F[n] || n).then(im => { t.dispose(); t.image = im; t.needsUpdate = true; }).catch(() => {}); return t; };
+  const herbeT = ptex('tex_herbe_v1.jpg', '#4f7a2c'), gravT = ptex('tex_gravier_v1.jpg', '#a39a88'), touffT = ptex('tex_touffes_v1.png', null);
+  const G = new Map(), put = (g, m) => { if (g.index) g = g.toNonIndexed(); if (!G.has(m)) G.set(m, []); G.get(m).push(g); };
+  const box = (x0, x1, y0, y1, z0, z1, m) => put(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), m);
+  const cylr = (x, z, r0, r1, y0, y1, m, n = 10) => put(new THREE.CylinderGeometry(r1, r0, y1 - y0, n).translate(x, (y0 + y1) / 2, z), m);
+  // pelouse : grille de 40 cm qui suit le relief ; creux un peu plus sombres
+  {
+    const NX = 64, NZ = 66, P = [], U = [], C = [], I = [];
+    for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
+      const x = PARK.x0 + (PARK.x1 - PARK.x0) * i / NX, z = PARK.z0 + (PARK.z1 - PARK.z0) * j / NZ, y = parkH(x, z), k = .9 + y * .05 + (pr() - .5) * .06;
+      P.push(x, y, z); U.push(x / 4, -z / 4); C.push(k, k, k);
+    }
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1; I.push(a, c, b, b, c, d); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals();
+    parkG.add(new THREE.Mesh(g, lam(0xffffff, { map: herbeT, vertexColors: true })));
+  }
+  // allée centrale (3,4 m) et promenade le long de la ville (dans le prolongement des ruelles), en gravier ; bordures d'acier
+  const grav = lam(0xf4e6cc, { map: gravT, polygonOffset: true, polygonOffsetFactor: -2 }), edge = lam(0x3c4146), soilM = lam(0x5a4230, { polygonOffset: true, polygonOffsetFactor: -3 });
+  put(flat(-1.7, 1.7, PARK.z0, -14.7, .012, 4), grav); put(flat(PARK.x0, PARK.x1, -14.7, PARK.z1, .012, 4), grav);
+  for (const sx of [-1, 1]) { box(sx * 1.7 - .015, sx * 1.7 + .015, 0, .04, PARK.z0, -14.7, edge); box(Math.min(sx * 1.7, sx * 11.75), Math.max(sx * 1.7, sx * 11.75), 0, .04, -14.73, -14.7, edge); }
+  // platanes : deux rangées de six, tous les 4 m (cuvette de terre au pied) ; ombre douce au sol
+  const shT = tex(128, 128, g => { const r = g.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, 'rgba(0,0,0,.5)'); r.addColorStop(.6, 'rgba(0,0,0,.3)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); }, false);
+  const shM = new THREE.MeshBasicMaterial({ map: shT, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, color: 0x203018 });
+  for (const sx of [-1, 1]) for (let k = 0; k < 6; k++) {
+    const x = sx * 2.6, z = -16.4 - 4 * k; PTREES.push([x, z]);
+    TREES.push({ x, z, s: .95 + pr() * .18, ry: pr() * 6 }); solids.push({ x0: x - .2, x1: x + .2, z0: z - .2, z1: z + .2, y1: 5.6 });
+    put(new THREE.CircleGeometry(.55, 20).rotateX(-Math.PI / 2).translate(x, .02, z), soilM);
+    put(new THREE.PlaneGeometry(5.6, 5.6).rotateX(-Math.PI / 2).translate(x + 1.1, .03, z - .9), shM);
+  }
+  // bancs (lattes de bois, pieds en fonte) entre les arbres, face à l'allée ; réverbères à boule
+  const wood = lam(0x8b5a33), iron = lam(0x23302b);
+  for (const sx of [-1, 1]) for (const z of [-18.4, -26.4, -34.4]) {
+    const xi = sx * 2.25, xo = sx * 2.72;   // bord du siège côté allée, côté dossier
+    for (let k = 0; k < 4; k++) { const a = xi + sx * (k * .12), b = a + sx * .09; box(Math.min(a, b), Math.max(a, b), .43, .465, z - .9, z + .9, wood); }
+    for (let k = 0; k < 3; k++) { const y = .58 + k * .13; box(Math.min(xo, xo + sx * .035), Math.max(xo, xo + sx * .035), y, y + .09, z - .9, z + .9, wood); }
+    for (const dz of [-.75, .75]) { box(Math.min(xi, xo + sx * .05), Math.max(xi, xo + sx * .05), .38, .43, z + dz - .03, z + dz + .03, iron); box(Math.min(xi + sx * .04, xi + sx * .09), Math.max(xi + sx * .04, xi + sx * .09), 0, .43, z + dz - .03, z + dz + .03, iron);
+      box(Math.min(xo, xo + sx * .05), Math.max(xo, xo + sx * .05), 0, .95, z + dz - .03, z + dz + .03, iron); }
+    put(new THREE.PlaneGeometry(1.4, 2.6).rotateX(-Math.PI / 2).translate(sx * 2.55, .028, z), shM);
+    solids.push({ x0: Math.min(xi, xo) - .05, x1: Math.max(xi, xo) + .05, z0: z - .95, z1: z + .95, y1: .5 });
+  }
+  for (const sx of [-1, 1]) for (const z of [-22.4, -30.4]) {
+    const x = sx * 2.45; cylr(x, z, .13, .1, 0, .45, iron, 12); cylr(x, z, .065, .05, .45, 3.25, iron); cylr(x, z, .09, .09, 3.22, 3.3, iron);
+    put(new THREE.SphereGeometry(.2, 16, 10).translate(x, 3.48, z), lampGlow); LAMPS.push({ x, y: 3.48, z });
+    solids.push({ x0: x - .14, x1: x + .14, z0: z - .14, z1: z + .14, y1: 3.5 });
+  }
+  // haies taillées sur les côtés et au bout nord (ouverture pour l'allée)
+  const hedgeT = tex(256, 256, g => { g.fillStyle = '#2d4a22'; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 2600; i++) { const v = pr(); g.fillStyle = v < .4 ? '#3d6a2c' : v < .75 ? '#24401c' : v < .93 ? '#4f8236' : '#1a2e14'; g.beginPath(); g.ellipse(pr() * 256, pr() * 256, 2 + pr() * 4, 1.5 + pr() * 2.5, pr() * 3, 0, 7); g.fill(); } });
+  const hedge = lam(0xffffff, { map: hedgeT });
+  const hb = (x0, x1, z0, z1) => { const g = new THREE.BoxGeometry(x1 - x0, .95, z1 - z0), u = g.attributes.uv, n = g.attributes.normal, q = g.attributes.position;
+    for (let i = 0; i < u.count; i++) { const px = q.getX(i) + (x0 + x1) / 2, py = q.getY(i) + .475, pz = q.getZ(i) + (z0 + z1) / 2; u.setXY(i, Math.abs(n.getX(i)) > .5 ? pz / 1.2 : px / 1.2, Math.abs(n.getY(i)) > .5 ? pz / 1.2 : py / 1.2); }
+    put(g.translate((x0 + x1) / 2, .475, (z0 + z1) / 2), hedge); solids.push({ x0, x1, z0, z1, y1: .95 }); };
+  for (const sx of [-1, 1]) { hb(Math.min(sx * 11.75, sx * 12.45), Math.max(sx * 11.75, sx * 12.45), -37.7, -15.4); hb(Math.min(sx * 2.1, sx * 12.45), Math.max(sx * 2.1, sx * 12.45), -38, -37.3); }
+  // bornes au bout de la rue nord (plus de voitures au-delà)
+  for (const x of [-1.9, -.6, .6, 1.9]) { cylr(x, -12.25, .075, .065, 0, .85, iron); put(new THREE.SphereGeometry(.07, 10, 6).translate(x, .85, -12.25), iron); solids.push({ x0: x - .08, x1: x + .08, z0: -12.33, z1: -12.17, y1: .9 }); }
+  // repère du demi-tour (casque) au bout de la rue
+  const turnT = tex(256, 256, g => {
+    g.strokeStyle = '#f2b33d'; g.lineWidth = 12; g.beginPath(); g.arc(128, 128, 112, 0, 7); g.stroke();
+    g.lineWidth = 16; g.beginPath(); g.arc(128, 120, 62, Math.PI * .95, Math.PI * 2.25); g.stroke();
+    g.fillStyle = '#f2b33d'; g.beginPath(); g.moveTo(40, 112); g.lineTo(92, 118); g.lineTo(58, 158); g.fill();
+    g.font = 'bold 34px Archivo, sans-serif'; g.textAlign = 'center'; g.fillText('DEMI-TOUR', 128, 222);
+  }, false);
+  const tm = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4).rotateX(-Math.PI / 2), lam(0xffffff, { map: turnT, transparent: true, polygonOffset: true, polygonOffsetFactor: -4 }));
+  tm.position.set(TURN.x, .02, TURN.z); parkG.add(tm);
+  // touffes d'herbe et fleurs des champs (deux plans croisés ; atlas de 4 touffes) sur la pelouse et les buttes
+  {
+    const L4 = [[], [], [], []];
+    for (let i = 0; i < 1400 && L4.flat().length < 900; i++) {
+      const x = PARK.x0 + .5 + pr() * (PARK.x1 - PARK.x0 - 1), z = PARK.z0 + .5 + pr() * (PARK.z1 - PARK.z0 - 1);
+      if (Math.abs(x) < 2.0 || z > -15.0 || Math.abs(x) > 11.6 || z < -37.1 || PTREES.some(([a, b]) => Math.hypot(a - x, b - z) < .8)) continue;
+      const k = pr() < .8 ? Math.floor(pr() * 2) : 2 + Math.floor(pr() * 2), h = .28 + pr() * .3;
+      L4[k].push([x, parkH(x, z) - .02, z, h, pr() * 3.14]);
+    }
+    const tm2 = lam(0xffffff, { map: touffT, alphaTest: .5, side: THREE.DoubleSide }), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0);
+    L4.forEach((list, k) => {
+      const a = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), b = a.clone().rotateY(Math.PI / 2), g = mergeGeometries([a, b]), u = g.attributes.uv, n = g.attributes.normal;
+      for (let i = 0; i < u.count; i++) { u.setX(i, (k + u.getX(i)) / 4); n.setXYZ(i, 0, 1, 0); }
+      const im = new THREE.InstancedMesh(g, tm2, list.length);
+      list.forEach(([x, y, z, h, r], i) => im.setMatrixAt(i, M.compose(new V3(x, y, z), q.setFromAxisAngle(up, r), new V3(h * 1.2, h, h * 1.2))));
+      parkG.add(im);
+    });
+  }
+  for (const [m, list] of G) parkG.add(new THREE.Mesh(mergeGeometries(list), m));
+  parkG.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false; });
+  parkBuild = false;
+}
 // Éclairage précalculé dans Blender (ombres, occlusion, rebonds) : ville_<BAKE>.glb + ville_lumiere_<BAKE>.jpg à côté de la page.
-const BAKE = 'v12'; // à changer à chaque nouveau baking (fichiers ville_<BAKE>.glb / ville_lumiere_<BAKE>.jpg)
+const BAKE = 'v13'; // à changer à chaque nouveau baking (fichiers ville_<BAKE>.glb / ville_lumiere_<BAKE>.jpg)
 const LM_K = 2; // la texture d'éclairage est stockée à 1/LM_K pour ne pas saturer
 const nearMats = new Map(nearGroup.children.filter(m => m.material !== shadowM).map(m => [m.material.name, m.material]));
 let baked = false;
@@ -1266,7 +1391,7 @@ const LANES = [
 const LOOP = 100;             // au-delà de ±100 m (dans la brume), la voiture revient à l'autre bout de sa rue
 const STOP = 4.2, EXIT = 3.2; // ligne d'arrêt avant le passage piéton ; sortie du carrefour
 const cars = [];
-[[0, -30, 0xb8322a, 'citadine'], [0, 55, 0xe8e4da, 'berline'], [1, -55, 0x3a7bd5, 'berline'], [1, 35, 0xf2b33d, 'citadine'],
+[[0, -30, 0xb8322a, 'citadine'], [0, 55, 0xe8e4da, 'berline'], [1, 62, 0x3a7bd5, 'berline'], [1, 35, 0xf2b33d, 'citadine'],
  [2, -18, 0x2f2f33, 'citadine'], [2, 70, 0x6b8f71, 'berline'], [3, -42, 0x8a2f5a, 'citadine'], [3, 45, 0xd9d4c4, 'berline']].forEach(([li, u, col, type], i) => {
   const c = makeCar(col, type); c.paint = new THREE.Color(col); c.lane = LANES[li]; c.u = u; c.v = 5; c.cid = i; c.rotation.y = c.lane.ry;
   world.add(c); cars.push(c);
@@ -1738,7 +1863,12 @@ function updateTraffic(dt, agents) {
     }
     // choix de la direction en arrivant (environ 1 voiture sur 3 tourne), clignotant mis à l'avance
     if (c.u < -30) c.plan = null;
-    if (!c.plan && c.u > -28 && c.u < -14) { const r = Math.random(); c.plan = r < .17 ? 1 : r < .32 ? -1 : 'tout droit'; }
+    if (!c.plan && c.u > -28 && c.u < -14) {
+      const r = Math.random(); let pl = r < .17 ? 1 : r < .32 ? -1 : 'tout droit';
+      if (ln === LANES[0]) pl = r < .5 ? 1 : -1;                                                    // vers le nord : la rue finit au parc, on tourne
+      else if (typeof pl === 'number' && turnPlan(c, pl).ln2 === LANES[0]) pl = 'tout droit';      // pas de virage vers le parc
+      c.plan = pl;
+    }
     c.blink = typeof c.plan === 'number' && c.u > -26 ? c.plan : 0;
     // voiture devant dans la même voie (avec le bouclage)
     for (const o of cars) if (o !== c && o.lane === ln) {
@@ -1785,9 +1915,14 @@ function updateTraffic(dt, agents) {
     c.v += Math.max(-9 * dt, Math.min(3 * dt, target - c.v));
     c.brake = c.v - target > .3 || c.v < .2;
     c.u += c.v * dt;
-    if (c.u > LOOP) { c.u -= 2 * LOOP; if (lock.ids.delete(c.cid) && !lock.ids.size) lock.axis = null; }
-    const [x, z] = laneXZ(ln, c.u); c.position.set(x, 0, z);
-    const ex = ln.axis === 'ew' ? c.hl : c.hw, ez = ln.axis === 'ew' ? c.hw : c.hl;
+    // au bout de la rue, retour à l'autre bout ; jamais par le nord (le parc) : une voiture vers le sud repart d'une autre rue
+    const outN = c.lane === LANES[0] && c.u > 8;   // (rare : passée tout droit vers le nord) elle disparaît avant le parc
+    if (c.u > LOOP || outN) {
+      c.u -= outN ? c.u + LOOP : 2 * LOOP; if (lock.ids.delete(c.cid) && !lock.ids.size) lock.axis = null;
+      if (c.lane === LANES[1] || outN) { c.lane = Math.random() < .25 ? LANES[0] : LANES[2 + Math.floor(Math.random() * 2)]; c.rotation.y = c.lane.ry; c.plan = null; }   // vers le nord, toutes doivent tourner : on en envoie moins
+    }
+    const [x, z] = laneXZ(c.lane, c.u); c.position.set(x, 0, z);
+    const ex = c.lane.axis === 'ew' ? c.hl : c.hw, ez = c.lane.axis === 'ew' ? c.hw : c.hl;
     dynSolids.push({ x0: x - ex, x1: x + ex, z0: z - ez, z1: z + ez, y1: 1.45, car: c });
   }
 }
@@ -1895,6 +2030,10 @@ const ROUTES = [
   [[4.05, -45], [4.05, -8.5], [9.2, -8.4, 5], [4.05, -8.5], [4.05, 45]], // fait ses courses
   [[-45, 3.3], [-6.75, 3.3], [-6.75, 5.3], [-9.5, 5.3, 3], [-9.5, 8.5], [-3.5, 8.5], [-3.5, 45]],   // achète son pain, sort par la ruelle du Four
 ];
+// vers le nord, on traverse le parc par l'allée (côté est ou ouest selon le trottoir)
+ROUTES.forEach((r, i) => { const o = []; r.forEach((p, k) => {
+  if (p[1] <= -40 && Math.abs(p[0]) < 5) { const sg = Math.sign(p[0]) || 1, seq = [[p[0], -11.4], [sg * .8, -13.6], [sg * .8, -45]]; if (k === 0) seq.reverse(); o.push(...seq); }
+  else o.push(p); }); ROUTES[i] = o; });
 const peds = [];
 ROUTES.forEach((r, i) => {
   for (let k = 0; k < (i < 8 ? 2 : 1); k++) {
@@ -2479,7 +2618,7 @@ function insideSolid(p) { for (const s of p.y < -1 ? ugSolids[p.y < lvl(-1) - .3
 function updateWorld(dt) {
   const ag = agentPts();
   updateTraffic(dt, ag); for (const c of myCars) dynSolids.push(carBox(c)); updateCarLooks(dt);
-  updatePeds(dt); updateIdlers(dt, performance.now() / 1000); updateCashier(dt); updateElevator(dt); updateFall(dt); updateFolk(dt); updateEnv(dt); waterT.offset.y += dt * 1.4;
+  updatePeds(dt); updateIdlers(dt, performance.now() / 1000); updateCashier(dt); updateElevator(dt); updateFall(dt); updateGround(dt); updateFolk(dt); updateEnv(dt); waterT.offset.y += dt * 1.4;
   const d = Math.min(...ag.map(p => Math.hypot(p.x - SH.x0, p.z - SH.dz)));
   doorT += ((d < 2.6 ? 1 : 0) - doorT) * Math.min(1, dt * 2.5);
   const e = doorT * doorT * (3 - 2 * doorT);
@@ -2868,18 +3007,18 @@ function teleport(x, z, y = 0) {   // y : hauteur d'arrivée (RT = toit de la to
     const e = headM.elements;
     if (D) world.rotation.y = Math.atan2(-e[8], -e[10]) - angD;     // votre regard actuel devient la direction de la rue
     const th = world.rotation.y, c = Math.cos(th), s = Math.sin(th), h = _ut.setFromMatrixPosition(headM);
-    world.position.x = h.x - (c * x + s * z); world.position.z = h.z - (-s * x + c * z); world.position.y += elev; world.updateMatrixWorld(true);
+    world.position.x = h.x - (c * x + s * z); world.position.z = h.z - (-s * x + c * z); world.position.y += elev + gnd; world.updateMatrixWorld(true);
     fade = 1;
   } else { ctl.pos.x = x; ctl.pos.z = z; if (D) { ctl.yaw = angD - Math.PI; ctl.pitch = 0; } }
-  carReset(); elev = 0; fall = null; crsOn = false; heliReset(); closeMap(); ipdUI.visible = false; uiShown = false;
+  carReset(); elev = 0; gnd = 0; turn = null; fall = null; crsOn = false; heliReset(); closeMap(); ipdUI.visible = false; uiShown = false;
   if (y) setElev(y);
 }
 
 // --- carte : vue de dessus du quartier (rendue à l'ouverture), on vise un endroit et on touche l'écran
-const MAP_E = 24, MAP_S = .72;                       // demi-étendue de la carte (m) ; taille du panneau (m)
+const MAP_E = 31.5, MAP_CZ = -7, MAP_S = .72;   // demi-étendue de la carte (m), centre en z (la zone et le parc au nord) ; taille du panneau (m)
 const mapRT = new THREE.WebGLRenderTarget(1024, 1024, { samples: 2, colorSpace: THREE.SRGBColorSpace });
 const mapCam = new THREE.OrthographicCamera(-MAP_E, MAP_E, MAP_E, -MAP_E, 1, 120);
-mapCam.position.set(0, 80, 0); mapCam.up.set(0, 0, -1); mapCam.lookAt(0, 0, 0); world.add(mapCam);
+mapCam.position.set(0, 80, MAP_CZ); mapCam.up.set(0, 0, -1); mapCam.lookAt(0, 0, MAP_CZ); world.add(mapCam);
 const mapUI = new THREE.Group(); mapUI.visible = false; scene.add(mapUI);
 const mapFrame = new THREE.Mesh(new THREE.PlaneGeometry(MAP_S + .04, MAP_S + .13), uiMat({ color: 0x0e141c, opacity: .92 })); mapFrame.position.y = -.035; mapFrame.renderOrder = 10; mapUI.add(mapFrame);
 const mapPlane = new THREE.Mesh(new THREE.PlaneGeometry(MAP_S, MAP_S), uiMat({ map: mapRT.texture })); mapPlane.renderOrder = 11; mapUI.add(mapPlane);
@@ -2903,7 +3042,7 @@ function onRoof(x, z) {
 }
 const _rr = new V3(), _rd = new V3();
 let mapDirty = false, mapAim = null, uiShown = false;
-const toMap = (x, z, out) => out.set(x / MAP_E * MAP_S / 2, -z / MAP_E * MAP_S / 2, .002);
+const toMap = (x, z, out) => out.set(x / MAP_E * MAP_S / 2, -(z - MAP_CZ) / MAP_E * MAP_S / 2, .002);
 function openMap() {
   mapDirty = true; mapUI.visible = true; ipdUI.visible = false; uiShown = false;
   const yaw = Math.atan2(_uf.x, _uf.z);                // devant vous, un peu sous les yeux
@@ -2932,9 +3071,9 @@ function updateUI(headMatrix, dt) {
     const hit = uiRay.intersectObjects([mapPlane, mapClose, mapRoof], false)[0];
     if (hit && (hit.object === mapClose || hit.object === mapRoof)) uiHover = hit.object;
     else if (hit && hit.object === mapPlane) {
-      const p = mapPlane.worldToLocal(hit.point.clone()), x = p.x / (MAP_S / 2) * MAP_E, z = -p.y / (MAP_S / 2) * MAP_E;
+      const p = mapPlane.worldToLocal(hit.point.clone()), x = p.x / (MAP_S / 2) * MAP_E, z = -p.y / (MAP_S / 2) * MAP_E + MAP_CZ;
       const roof = onRoofTop(x, z) || onPad(x, z), rOk = roof && roofSpot(x, z);
-      const ok = rOk || (!roof && Math.abs(x) < MAP_E - .5 && Math.abs(z) < MAP_E - .5 && !insideSolid(_um.set(x, 1, z)) && !onRoof(x, z));
+      const ok = rOk || (!roof && ((Math.abs(x) < 23.5 && Math.abs(z) < 23.5) || inPark(x, z, -.3)) && !insideSolid(_um.set(x, 1, z)) && !onRoof(x, z));
       aim.visible = true; aim.position.set(p.x, p.y, .004); aim.material.color.setHex(rOk ? 0x5ad1ff : ok ? 0xffcf3a : 0xff4030);
       if (ok) mapAim = { x, z, y: rOk ? RT : 0 };
     } else aim.visible = false;
@@ -3071,6 +3210,27 @@ function elGo(n) {
   if (el.st === 'moving') return;
   if (n === el.floor) { if (el.st !== 'open') el.st = 'opening'; el.hold = 6; return; }
   el.st = 'closing';
+}
+// hauteur du sol sous vous (buttes du parc), séparée de elev (étages, toits) : les règles des étages n'en tiennent pas compte
+let gnd = 0, birdT = 0;
+function setGnd(v) { const d = v - gnd; if (!d) return; gnd = v; if (mode === 'xr') { world.position.y -= d; world.updateMatrixWorld(true); } }
+function updateGround(dt) {
+  const t = !fall && !heli.riding && !drv.riding && Math.abs(elev) < .05 ? parkH(headMap.x, headMap.z) : 0;
+  setGnd(Math.abs(t - gnd) < .003 ? t : gnd + (t - gnd) * Math.min(1, dt * 10));
+  // oiseaux dans les platanes (le jour, sans pluie)
+  if (actx && AMB.on && mode !== 'menu' && elev > -1 && ENV.day > .35 && ENV.rain < .3 && inPark(headMap.x, headMap.z, 8) && actx.currentTime > birdT) {
+    birdT = actx.currentTime + 1.2 + Math.random() * 4.5;
+    const [x, z] = PTREES[Math.floor(Math.random() * PTREES.length)]; birdSong([x + Math.random() - .5, 4.5 + Math.random(), z + Math.random() - .5, 3]);
+  }
+}
+function birdSong(at) {
+  const A = actx, t0 = A.currentTime, out = ambOut(at, .12), n = 3 + Math.floor(Math.random() * 6), base = 2600 + Math.random() * 1800, trill = Math.random() < .3;
+  for (let i = 0; i < n; i++) {
+    const o = A.createOscillator(), g = A.createGain(), t = t0 + i * (trill ? .05 : .1 + Math.random() * .08), d = trill ? .035 : .05 + Math.random() * .08;
+    o.type = 'sine'; o.frequency.setValueAtTime(base * (1 + Math.random() * .35), t); o.frequency.exponentialRampToValueAtTime(base * (.65 + Math.random() * .9), t + d);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.06, t + .008); g.gain.exponentialRampToValueAtTime(.0005, t + d);
+    o.connect(g).connect(out); o.start(t); o.stop(t + d + .02);
+  }
 }
 function setElev(v) { const d = v - elev; if (!d) return; elev = v; if (mode === 'xr') { world.position.y -= d; world.updateMatrixWorld(true); } }
 const inCabXZ = (x, z) => x > SHAFT.c0 && x < SHAFT.c1 && z > SHAFT.c0 && z < SHAFT.c1;
@@ -3541,7 +3701,7 @@ function carHits(c, x, z, yaw) {
   const [fx, fz] = carFwd(yaw), r = c.hw + .02;
   for (const o of [-(c.hl - c.hw), 0, c.hl - c.hw]) {
     const px = x + fx * o, pz = z + fz * o;
-    if (Math.abs(px) > 70 || Math.abs(pz) > 70) return true;
+    if (Math.abs(px) > 70 || Math.abs(pz) > 70 || inPark(px, pz, .3)) return true;
     for (const s of solids) if (s.y1 > .3 && px > s.x0 - r && px < s.x1 + r && pz > s.z0 - r && pz < s.z1 + r) return true;
     for (const s of dynSolids) if (s.car !== c && px > s.x0 - r && px < s.x1 + r && pz > s.z0 - r && pz < s.z1 + r) return true;
     for (const p of peds) if (Math.hypot(p.root.position.x - px, p.root.position.z - pz) < r + .25) return true;
@@ -3720,7 +3880,7 @@ function updatePreview(dt) {
   const dx = (-sy * f + cy * r) * sp, dz = (-cy * f - sy * r) * sp;
   if (!collide(ctl.pos.x + dx, ctl.pos.z)) ctl.pos.x += dx;
   if (!collide(ctl.pos.x, ctl.pos.z + dz)) ctl.pos.z += dz;
-  ctl.pos.y = S.eye + elev;
+  ctl.pos.y = S.eye + elev + gnd;
   cam.position.copy(ctl.pos); cam.rotation.set(ctl.pitch, ctl.yaw, 0);
 }
 // commandes de l'aperçu
@@ -3833,13 +3993,52 @@ const headM = new THREE.Matrix4(), _hp = new V3(), _rz = new THREE.Matrix4();
 let headSpeed = 0, camOnXR = false; // vitesse de rotation de la tête (rad/s), lissée
 const smoothP = new V3(), smoothQ = new THREE.Quaternion(), _rq = new THREE.Quaternion(), _rs = new V3(); let smoothOk = false, rotOk = false;
 let roll = 0; // rotation de l'image (0, ±90°, 180°) pour garder la scène horizontale
+/* Demi-tour : au bout de la rue nord (repère TURN), face au bord de l'espace réel, on se retourne sur place ; pendant ce temps
+   la scène tourne avec vous (l'image ne bouge pas). Après 180°, l'espace réel est devant vous : il correspond au parc (et inversement). */
+const calInv = new THREE.Matrix4(), _tq = new V3(), _td = new V3();
+let calOk = false, turn = null, turnCool = 0, turnOkT = 0;
+function rotWorld(d, hx, hz) {
+  const c = Math.cos(d), s = Math.sin(d), px = world.position.x - hx, pz = world.position.z - hz;
+  world.rotation.y += d; world.position.x = hx + px * c + pz * s; world.position.z = hz - px * s + pz * c; world.updateMatrixWorld(true);
+}
+function realAhead(m) {   // distance (m) jusqu'au bord de l'espace réel, droit devant
+  const e = m.elements; _tq.set(e[12], 0, e[14]).applyMatrix4(calInv); _td.set(-e[8], 0, -e[10]).transformDirection(calInv);
+  const n = Math.hypot(_td.x, _td.z); if (n < .3) return 99;
+  const dx = _td.x / n, dz = _td.z / n; let t = 99;
+  if (Math.abs(dx) > 1e-3) t = Math.min(t, ((dx > 0 ? H : -H) - _tq.x) / dx);
+  if (Math.abs(dz) > 1e-3) t = Math.min(t, ((dz > 0 ? H : -H) - _tq.z) / dz);
+  return t;
+}
+function updateTurn(m) {
+  const e = m.elements, hx = e[12], hz = e[14], th = Math.atan2(e[8], e[10]), now = performance.now();
+  if (hKey === 'demitourOk' && now > turnOkT) hHide();
+  const atSpot = Math.hypot(headMap.x - TURN.x, headMap.z - TURN.z);
+  if (!turn) {
+    const can = calOk && now > turnCool && !drv.riding && !heli.riding && !fall && Math.abs(elev) < .3 && atSpot < TURN.r && realAhead(m) < 1.6;
+    if (can) { turn = { acc: 0, th, half: false }; hShow('demitour', 'Bout de l\u2019espace réel : faites demi-tour sur place, lentement. L\u2019image ne tournera pas ; ensuite, avancez.', [], 'Demi-tour'); }
+    else if (hKey === 'demitour') hHide();
+    return;
+  }
+  let d = wrapA(th - turn.th); turn.th = th;
+  if (atSpot > TURN.r + .7 || drv.riding || heli.riding || fall) {   // parti sans finir : on revient à l'orientation d'avant (dans un fondu)
+    if (Math.abs(turn.acc) > .02) { rotWorld(-turn.acc, hx, hz); fade = 1; }
+    turn = null; if (hKey === 'demitour') hHide(); turnCool = now + 1500; return;
+  }
+  if (Math.abs(turn.acc + d) >= Math.PI) {   // 180° : terminé (le reste du mouvement tourne la vue normalement)
+    rotWorld(Math.sign(turn.acc + d) * Math.PI - turn.acc, hx, hz); turn = null; turnCool = now + 4000;
+    hShow('demitourOk', 'C\u2019est bon : l\u2019espace réel est devant vous. Avancez.', [], 'Demi-tour'); turnOkT = now + 3000; ding(); return;
+  }
+  turn.acc += d; rotWorld(d, hx, hz);
+  if (!turn.half && Math.abs(turn.acc) > Math.PI / 2) { turn.half = true; blip(true); }
+}
 function calibrate(m) {
   const e = m.elements, hx = e[12], hy = e[13], hz = e[14];
   const th = Math.atan2(e[8], e[10]);             // cap horizontal du regard
   const c = Math.cos(th), s = Math.sin(th);
   world.rotation.set(0, th, 0);
   world.position.set(hx + (-START.x * c - START.z * s), hy - S.eye, hz + (START.x * s - START.z * c));
-  world.updateMatrixWorld(true); carReset(); elev = 0; fall = null; heliReset();
+  world.updateMatrixWorld(true); carReset(); elev = 0; gnd = 0; fall = null; heliReset();
+  calInv.copy(world.matrixWorld).invert(); calOk = true; turn = null;   // l'espace réel (25 × 25 m) = la zone, à ce moment
   if (fromVallee) { fromVallee = false; arriveFloor3(th, hx, hy, hz); }
 }
 // retour depuis Vallée VR (?depuis=vallee) : on sort de l'ascenseur au 3e étage de la tour
@@ -3940,6 +4139,7 @@ function xrFrame(frame, dt) {
     headM.compose(smoothP, smoothQ, _rs.set(1, 1, 1));
     if (needCal) { calibrate(headM); needCal = false; fade = 1; }
     lost = !!pose.emulatedPosition;
+    if (!lost) updateTurn(headM);
   } else lost = true;
   // marche au toucher : la scène glisse vers l'arrière dans la direction du regard ; arrêt contre un mur ou une voiture
   const wv = heli.riding || drv.riding ? 0 : walkOn ? 1 : rc.f;   // marche au toucher, ou joystick / flèches de la télécommande
@@ -3992,7 +4192,7 @@ renderer.setAnimationLoop((t, frame) => {
   headMap.copy(cam.position);
   updateWorld(dt);
   const now = performance.now();
-  if (mode === 'preview') { handMode = 'rest'; updateHands(now, cam.matrixWorld); updateGun(now, dt); updateUI(cam.matrixWorld, dt); updateTalk(cam.matrixWorld, dt); updateElevUI(cam.matrixWorld); updateHeli(cam.matrixWorld, dt); updateDrive(cam.matrixWorld, dt); updateDwell(); ctl.pos.y = S.eye + elev; }
+  if (mode === 'preview') { handMode = 'rest'; updateHands(now, cam.matrixWorld); updateGun(now, dt); updateUI(cam.matrixWorld, dt); updateTalk(cam.matrixWorld, dt); updateElevUI(cam.matrixWorld); updateHeli(cam.matrixWorld, dt); updateDrive(cam.matrixWorld, dt); updateDwell(); ctl.pos.y = S.eye + elev + gnd; }
   else { hands.L.g.visible = hands.R.g.visible = gun.visible = ipdUI.visible = false; closeMap(); uiShown = false; if (talkUI.visible) tkHide(); arms.forEach(A => A.g.visible = false); }
   // à l'écran (menu, aperçu) : une seule image ; la vue gauche + droite est réservée au casque
   if (mapDirty) renderMap();
@@ -4025,7 +4225,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { teleport, mapRoof, roofSpot, AMB, solids, peds, idlers, lock, LANES, amb: () => ({ on: AMB.on, ctx: actx && actx.state, g: AMB.on ? { city: +AMB.city.g.gain.value.toFixed(3), wind: +AMB.wind.g.gain.value.toFixed(3), vent: +AMB.vent.g.gain.value.toFixed(3), fire: +AMB.fire.g.gain.value.toFixed(3), wet: +AMB.wet.gain.value.toFixed(2), bus: +AMB.bus.gain.value.toFixed(2) } : null, next: Object.fromEntries(Object.entries(AMB.next).map(([k, v]) => [k, +(v - actx.currentTime).toFixed(1)])) }), veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { park: () => ({ gnd: +gnd.toFixed(3), turn, calOk, ahead: mode === 'xr' ? realAhead(headM) : null }), parkH, PARK, TURN, rotWorld, calInv, updateTurn, setCal: v => { calOk = v; }, teleport, mapRoof, roofSpot, AMB, solids, peds, idlers, lock, LANES, amb: () => ({ on: AMB.on, ctx: actx && actx.state, g: AMB.on ? { city: +AMB.city.g.gain.value.toFixed(3), wind: +AMB.wind.g.gain.value.toFixed(3), vent: +AMB.vent.g.gain.value.toFixed(3), fire: +AMB.fire.g.gain.value.toFixed(3), wet: +AMB.wet.gain.value.toFixed(2), bus: +AMB.bus.gain.value.toFixed(2) } : null, next: Object.fromEntries(Object.entries(AMB.next).map(([k, v]) => [k, +(v - actx.currentTime).toFixed(1)])) }), veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
