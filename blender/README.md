@@ -53,12 +53,18 @@ Modélisation (cabine en œuf, verrière, poutre, dérive, patins, rotors), dép
   Les pièces sont nommées `piece__teinte` : la page colore chaque teinte (peau, haut, bas, cheveux, chaussures…) pour chaque passant.
 - `habitacle.py` → `habitacle_v2.glb` : intérieur de la citadine et de la berline (tableau de bord et compteurs, console, sièges, banquette, contre-portes, ciel de toit, montants, rétroviseur) et volant à part, qui tourne quand on braque.
   Il n'est affiché que dans la voiture que l'on conduit ; la carrosserie de cette voiture est découpée autour de l'habitacle par des plans de coupe.
+- `voitures.py` → `voitures_v1.glb` : carrosserie de la citadine et de la berline (même profil d'habitacle que `CAR_TYPES` dans la page),
+  passages de roue creusés, vitres, joints de portes, montants noirs, pare-chocs, calandre, rétroviseurs, poignées, plaques, essuie-glaces ;
+  les optiques sont des objets à part (`feux_<type>__phare`, `__arriere`, `__stop`, `__cligno_g`, `__cligno_d`, `__recul`) que la page allume
+  (phares la nuit, stop au freinage, clignotants dans les virages, recul) ; une roue détaillée à part, dessinée une fois pour toutes les voitures.
+  Ombre des creux calculée par Cycles dans les couleurs de sommets ; la page remplace le matériau `peinture` par la teinte de chaque voiture.
 - `arbres.py` → `arbres_v1.glb` : trois platanes (tronc et branches par modificateur « Skin », écorce tachetée et feuillage en touffes de feuilles découpées, textures générées par le script).
   Dans la ville précalculée, chaque arbre garde une silhouette invisible (matériau `ombre_seule`) qui projette son ombre pendant le baking sans être exportée.
 
 ```
 python personnages.py ../personnages_v2.glb
 python habitacle.py ../habitacle_v2.glb
+python voitures.py ../voitures_v1.glb
 python arbres.py ../arbres_v1.glb
 ```
 

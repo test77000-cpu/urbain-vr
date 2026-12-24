@@ -92,7 +92,7 @@ li{margin:4px 0}
     <p class="small">Votre contact reçoit le lien : il l'ouvre une fois avec internet (le jeu s'enregistre sur son téléphone), puis il peut jouer sans connexion.</p>
     <button id="inst" hidden>Installer sur l'écran d'accueil</button>
   </details>
-  <p class="small" id="ver">Version 67 · passants plus vivants</p>
+  <p class="small" id="ver">Version 68 · voitures Blender, feux et clignotants</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1187,7 +1187,7 @@ const STOP = 4.2, EXIT = 3.2; // ligne d'arrêt avant le passage piéton ; sorti
 const cars = [];
 [[0, -30, 0xb8322a, 'citadine'], [0, 55, 0xe8e4da, 'berline'], [1, -55, 0x3a7bd5, 'berline'], [1, 35, 0xf2b33d, 'citadine'],
  [2, -18, 0x2f2f33, 'citadine'], [2, 70, 0x6b8f71, 'berline'], [3, -42, 0x8a2f5a, 'citadine'], [3, 45, 0xd9d4c4, 'berline']].forEach(([li, u, col, type], i) => {
-  const c = makeCar(col, type); c.lane = LANES[li]; c.u = u; c.v = 5; c.cid = i; c.rotation.y = c.lane.ry;
+  const c = makeCar(col, type); c.paint = new THREE.Color(col); c.lane = LANES[li]; c.u = u; c.v = 5; c.cid = i; c.rotation.y = c.lane.ry;
   world.add(c); cars.push(c);
 });
 /* ---------- Sous-sols de la tour (par l'ascenseur) : −1 parking, −2 sous-sol glauque au plan du quartier ----------
@@ -1498,15 +1498,167 @@ function ugAnim(l) {
 }
 setTimeout(() => { for (const l of [-1, -2]) ugLoad(l).catch(e => console.warn('sous-sol', l, e)); }, 2500);
 
-const lock = { axis: null, ids: new Set() };
+/* ---------- Voitures modélisées dans Blender (voitures_v1.glb) : carrosserie, feux, roues qui tournent ----------
+   Ombre des creux précalculée (couleurs de sommets) ; la teinte de chaque voiture remplace la peinture. Phares la nuit,
+   feux stop au freinage, clignotants pour tourner, feu de recul en marche arrière. Les roues : une seule instance pour toutes. */
+const CARM = { ready: false, body: {}, lights: {}, lamps: {} };
+const LK = { phare: 0, arriere: 1, stop: 2, cligno_g: 3, cligno_d: 4, recul: 5 };
+const carLightM = new THREE.MeshBasicMaterial({ vertexColors: true });
+const carBodyM = new THREE.MeshLambertMaterial({ vertexColors: true, envMap: envT, reflectivity: .16, combine: THREE.MixOperation });
+const wheelM = new THREE.MeshLambertMaterial({ vertexColors: true });
+let wheelIM = null;
+const carGlowM = new THREE.PointsMaterial({ size: .55, map: poolT, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+const carGlow = new THREE.Points(new THREE.BufferGeometry(), carGlowM); carGlow.frustumCulled = false; world.add(carGlow);
+const beamM = new THREE.MeshBasicMaterial({ map: poolT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -8, fog: false });
+let beamIM = null;
+function dressCar(c) {
+  const B = CARM.body[c.type], Lg = CARM.lights[c.type], sh = c.children[0], ln = c.children[1];
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', B.geo.attributes.position); g.setAttribute('normal', B.geo.attributes.normal); g.setIndex(B.geo.index);
+  const n = B.base.length / 3, col = new Float32Array(n * 3), pc = c.paint;
+  for (let i = 0; i < n; i++) { const a = B.pa[i]; col[i * 3] = B.base[i * 3] + a * pc.r; col[i * 3 + 1] = B.base[i * 3 + 1] + a * pc.g; col[i * 3 + 2] = B.base[i * 3 + 2] + a * pc.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.boundingSphere = B.geo.boundingSphere;
+  sh.geometry.dispose(); sh.geometry = g; sh.material = carBodyM;
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', Lg.geo.attributes.position); lg.setAttribute('normal', Lg.geo.attributes.normal); lg.setIndex(Lg.geo.index);
+  lg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(Lg.kind.length * 3), 3)); lg.boundingSphere = Lg.geo.boundingSphere;
+  ln.geometry.dispose(); ln.geometry = lg; ln.material = carLightM; c.lightKey = '';
+}
+const LCOL = {   // [éteint, allumé]
+  phare: [[.62, .64, .66], [1, .97, .86]], arriere: [[.34, .03, .03], [.85, .06, .04]], stop: [[.34, .03, .03], [1, .12, .08]],
+  cligno_g: [[.42, .26, .08], [1, .58, .06]], cligno_d: [[.42, .26, .08], [1, .58, .06]], recul: [[.55, .55, .55], [1, 1, 1]],
+};
+function carLightState(c, t) {
+  const mine = drv.car === c, night = envNight > .35 || ENV.rain > .5;
+  const parked = myCars.includes(c) && !mine;
+  const brake = mine ? (Math.abs(drv.v) > .1 && !drv.go) || (drv.go && Math.abs(drv.v) < .3) : !parked && !!c.brake;
+  const bl = (t % .8) < .4, blink = mine ? 0 : c.blink || 0;
+  return { phare: !parked && night, arriere: !parked && night, stop: brake, cligno_g: blink < 0 && bl, cligno_d: blink > 0 && bl, recul: mine && drv.v < -.1 };
+}
+function updateCarLooks(dt) {
+  if (!CARM.ready) return;
+  const t = performance.now() / 1000, all = cars.concat(myCars), M = new THREE.Matrix4(), W = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S1 = new V3(1, 1, 1), P = new V3();
+  const gp = [], gc = []; let wi = 0, bi = 0;
+  for (const c of all) {
+    const st = carLightState(c, t), key = Object.values(st).map(Number).join('');
+    if (key !== c.lightKey) {   // feux : couleurs refaites seulement quand l'état change
+      c.lightKey = key; const Lg = CARM.lights[c.type], col = c.children[1].geometry.attributes.color;
+      const ks = Object.keys(LK);
+      for (let i = 0; i < Lg.kind.length; i++) { const k = ks[Lg.kind[i]], v = LCOL[k][st[k] ? 1 : 0]; col.array[i * 3] = v[0]; col.array[i * 3 + 1] = v[1]; col.array[i * 3 + 2] = v[2]; }
+      col.needsUpdate = true;
+    }
+    c.updateMatrix();
+    const vis = c.visible !== false && Math.hypot(c.position.x - headMap.x, c.position.z - headMap.z) < 120;
+    // roues : rotation selon la vitesse
+    const v = drv.car === c ? drv.v : myCars.includes(c) ? 0 : c.v || 0; c.spin = (c.spin || 0) + v * dt / .34;
+    const ty = CAR_TYPES[c.type];
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      E.set(0, sz < 0 ? Math.PI : 0, 0); Q.setFromEuler(E); M.compose(P.set(sx * ty.wx, .34, sz * (c.hw - .13)), Q, S1);
+      M.multiply(W.makeRotationZ(sz < 0 ? c.spin : -c.spin));
+      if (!vis) M.makeScale(0, 0, 0);
+      wheelIM.setMatrixAt(wi++, W.multiplyMatrices(c.matrix, M));
+    }
+    // halos des feux (la nuit, ou feux stop / clignotants allumés) et faisceau des phares au sol
+    if (!vis) continue;
+    const L = CARM.lamps[c.type], add = (p, r, g, b) => { P.copy(p).applyMatrix4(c.matrix); gp.push(P.x, P.y, P.z); gc.push(r, g, b); };
+    const nk = Math.min(1, envNight * 1.4);
+    for (const p of L.front) if (st.phare) add(p, .9 * nk, .85 * nk, .7 * nk);
+    for (const p of L.rear) { const k = st.stop ? .55 + .45 * nk : st.arriere ? .5 * nk : 0; if (k > .01) add(p, k, .04 * k, .02 * k); }
+    for (const [p, s] of L.blink) if ((s < 0 && st.cligno_g) || (s > 0 && st.cligno_d)) add(p, .7, .4, .04);
+    if (st.phare && beamIM && bi < beamIM.count) {
+      M.compose(P.set(c.hl + 3.2, .03, 0), Q.identity(), S1.set(5.5, 1, 2.6)); S1.set(1, 1, 1);
+      beamIM.setMatrixAt(bi, W.multiplyMatrices(c.matrix, M)); beamIM.setColorAt(bi++, new THREE.Color(.5 * nk, .47 * nk, .38 * nk));
+    }
+  }
+  for (; wi < wheelIM.count; wi++) wheelIM.setMatrixAt(wi, M.makeScale(0, 0, 0));
+  wheelIM.instanceMatrix.needsUpdate = true;
+  if (beamIM) { for (let i = bi; i < beamIM.count; i++) beamIM.setMatrixAt(i, M.makeScale(0, 0, 0)); beamIM.instanceMatrix.needsUpdate = true; if (beamIM.instanceColor) beamIM.instanceColor.needsUpdate = true; }
+  const G = carGlow.geometry; G.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); G.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3));
+}
+new GLTFLoader().loadAsync('voitures_v1.glb').then(gl => {
+  gl.scene.updateMatrixWorld(true);
+  const by = {};
+  gl.scene.traverse(o => {
+    if (!o.isMesh) return;
+    let top = o; while (top.parent && top.parent !== gl.scene) top = top.parent;
+    const g = o.geometry.clone().applyMatrix4(o.matrixWorld), n = g.attributes.position.count, m = o.material, ao = g.attributes.color;
+    const paint = /^peinture/.test(m.name), base = new Float32Array(n * 3), pa = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = ao ? .3 + .7 * Math.min(1, ao.getX(i) * 1.1) : 1;
+      if (paint) pa[i] = a; else { base[i * 3] = m.color.r * a; base[i * 3 + 1] = m.color.g * a; base[i * 3 + 2] = m.color.b * a; }
+    }
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    g.setAttribute('base', new THREE.BufferAttribute(base, 3)); g.setAttribute('pa', new THREE.BufferAttribute(pa, 1));
+    (by[top.name] = by[top.name] || []).push(g);
+  });
+  const merged = names => mergeGeometries(names.flatMap(nm => by[nm] || []));
+  for (const ty of Object.keys(CAR_TYPES)) {
+    const g = merged(['caisse_' + ty, 'accessoires_' + ty]); g.computeBoundingSphere();
+    CARM.body[ty] = { geo: g, base: g.attributes.base.array, pa: g.attributes.pa.array };
+    const parts = Object.keys(LK).flatMap(k => (by['feux_' + ty + '__' + k] || []).map(x => { const kd = new Float32Array(x.attributes.position.count).fill(LK[k]); x.setAttribute('kind', new THREE.BufferAttribute(kd, 1)); return x; }));
+    const lg = mergeGeometries(parts); lg.computeBoundingSphere(); CARM.lights[ty] = { geo: lg, kind: lg.attributes.kind.array };
+    // centres des optiques (pour les halos)
+    const ctr = nm => (by[nm] || []).map(x => { x.computeBoundingBox(); return x.boundingBox.getCenter(new V3()); });
+    const ph = ctr('feux_' + ty + '__phare').filter(p => p.y > .5), ar = ctr('feux_' + ty + '__arriere');
+    const bk = [...ctr('feux_' + ty + '__cligno_g').map(p => [p, -1]), ...ctr('feux_' + ty + '__cligno_d').map(p => [p, 1])];
+    CARM.lamps[ty] = { front: ph, rear: ar, blink: bk };
+  }
+  const wg = merged(['roue']); const wb = wg.attributes.base; wg.setAttribute('color', new THREE.BufferAttribute(wb.array, 3));
+  wheelIM = new THREE.InstancedMesh(wg, wheelM, 4 * 24); wheelIM.frustumCulled = false; world.add(wheelIM);
+  const bg = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  beamIM = new THREE.InstancedMesh(bg, beamM, 24); beamIM.frustumCulled = false; beamIM.setColorAt(0, new THREE.Color(0, 0, 0)); world.add(beamIM);
+  CARM.ready = true;
+  for (const c of cars.concat(myCars)) dressCar(c);
+}).catch(e => console.info('Voitures non chargées :', e.message));
+const lock = { axis: null, ids: new Set(), wantT: null };
 const laneXZ = (ln, u) => ln.axis === 'ns' ? [ln.fix, u * ln.dir] : [u * ln.dir, ln.fix];
 const toLane = (ln, x, z) => ln.axis === 'ns' ? [z * ln.dir, x - ln.fix] : [x * ln.dir, z - ln.fix];
 const dynSolids = [];
+// virages au carrefour : arc de cercle du centre de la voiture (rayon 2,5 m à droite, 3,75 m à gauche), clignotant avant
+const laneF = ln => ln.axis === 'ns' ? [0, ln.dir] : [ln.dir, 0];
+const laneR = ln => { const [fx, fz] = laneF(ln); return [-fz, fx]; };
+function turnPlan(c, s) {   // s : +1 à droite, −1 à gauche
+  const [fx, fz] = laneF(c.lane), [rx, rz] = laneR(c.lane), nf = [s * rx, s * rz];
+  const ln2 = LANES.find(l => { const f = laneF(l); return f[0] === nf[0] && f[1] === nf[1]; }), r = s > 0 ? 2.5 : 3.75;
+  const [qx, qz] = laneXZ(ln2, 0), q = qx * fx + qz * fz, u0 = q - r;
+  const [px, pz] = laneXZ(c.lane, u0), u2 = s * (px * rx + pz * rz) + r;
+  return { s, r, u0, u2, ln2, cx: px + s * r * rx, cz: pz + s * r * rz, f: [fx, fz], rt: [rx, rz] };
+}
+// passage piéton devant la voiture (avant le carrefour, ou à la sortie si elle n'y est pas encore) : quelqu'un dessus ou qui attend au bord
+function crossingBusy(c, which, strict) {   // strict : seulement quelqu'un déjà sur la chaussée
+  for (const p of peds) {
+    const [a, lat] = toLane(c.lane, p.root.position.x, p.root.position.z), d = p.dir;
+    if (!d) continue;
+    const across = c.lane.axis === 'ns' ? Math.abs(d[0]) > .9 : Math.abs(d[1]) > .9;
+    const lx = c.lane.axis === 'ns' ? p.root.position.x : p.root.position.z;
+    if (across && Math.abs(lx) < (strict ? RD + .2 : 3.5) && (which < 0 ? a > -3.75 && a < -1.9 : a > 1.9 && a < 3.75)) return true;
+  }
+  return false;
+}
 function updateTraffic(dt, agents) {
   dynSolids.length = 0;
+  const tnow = performance.now() / 1000;
   for (const c of cars) {
+    if (c.freeze) continue;   // (essais : voiture immobilisée)
     const ln = c.lane, front = c.u + c.hl;
     let target = 6.5;
+    // virage en cours : avance sur l'arc, s'arrête devant quelqu'un
+    if (c.turn) {
+      const T = c.turn; let tg = 4;
+      const th0 = T.t / T.r, hx = T.f[0] * Math.cos(th0) + T.s * T.rt[0] * Math.sin(th0), hz = T.f[1] * Math.cos(th0) + T.s * T.rt[1] * Math.sin(th0);
+      for (const p of agents) { const dx = p.x - c.position.x, dz = p.z - c.position.z, a = dx * hx + dz * hz, l = -dx * hz + dz * hx; if (a > 0 && a < c.hl + 2.6 && Math.abs(l) < c.hw + .5) tg = 0; }
+      c.v += Math.max(-9 * dt, Math.min(2.5 * dt, tg - c.v)); c.brake = c.v - tg > .3 || c.v < .2;
+      T.t = Math.min(T.r * Math.PI / 2, T.t + c.v * dt);
+      const th = T.t / T.r, ox = -T.s * T.rt[0] * Math.cos(th) + T.f[0] * Math.sin(th), oz = -T.s * T.rt[1] * Math.cos(th) + T.f[1] * Math.sin(th);
+      const x = T.cx + T.r * ox, z = T.cz + T.r * oz, gx = T.f[0] * Math.cos(th) + T.s * T.rt[0] * Math.sin(th), gz = T.f[1] * Math.cos(th) + T.s * T.rt[1] * Math.sin(th);
+      c.position.set(x, 0, z); c.rotation.y = Math.atan2(-gz, gx);
+      if (T.t >= T.r * Math.PI / 2 - 1e-6) { c.lane = T.ln2; c.u = T.u2; c.rotation.y = c.lane.ry; c.turn = null; c.blink = 0; c.plan = null; }
+      const ex = Math.abs(gx) * c.hl + Math.abs(gz) * c.hw, ez = Math.abs(gz) * c.hl + Math.abs(gx) * c.hw;
+      dynSolids.push({ x0: x - ex, x1: x + ex, z0: z - ez, z1: z + ez, y1: 1.45, car: c });
+      continue;
+    }
+    // choix de la direction en arrivant (environ 1 voiture sur 3 tourne), clignotant mis à l'avance
+    if (c.u < -30) c.plan = null;
+    if (!c.plan && c.u > -28 && c.u < -14) { const r = Math.random(); c.plan = r < .17 ? 1 : r < .32 ? -1 : 'tout droit'; }
+    c.blink = typeof c.plan === 'number' && c.u > -26 ? c.plan : 0;
     // voiture devant dans la même voie (avec le bouclage)
     for (const o of cars) if (o !== c && o.lane === ln) {
       let du = o.u - c.u; if (du < 0) du += 2 * LOOP;
@@ -1517,13 +1669,32 @@ function updateTraffic(dt, agents) {
       const [a, lat] = toLane(ln, p.x, p.z), ahead = a - front;
       if (Math.abs(lat) < c.hw + .55 && ahead > -c.hl * 2 && ahead < 10) target = Math.min(target, Math.max(0, (ahead - 1.6) * 1.4));
     }
-    // carrefour : un seul axe à la fois
-    const inBox = front > -STOP - .6 && c.u - c.hl < EXIT;
-    if (front < -STOP + .2 && front > -STOP - 9) {
-      if (lock.axis && lock.axis !== ln.axis) target = Math.min(target, Math.max(0, (-STOP - front) * 1.5));
-      else if (front > -STOP - 3) { lock.axis = ln.axis; lock.ids.add(c.cid); }
+    // passages piétons : on laisse passer quelqu'un qui traverse ou qui attend au bord
+    // après 5 s d'attente, la voiture ne cède plus qu'à ceux déjà sur la chaussée (et les piétons au bord la laissent passer)
+    const atLine = Math.max(0, (-STOP - front) * 1.5), strict = c.yieldT > 3;
+    const busy = front < -STOP + .2 && front > -STOP - 14 && !(c.yieldT > 6) && (crossingBusy(c, -1, strict) || crossingBusy(c, 1, strict));
+    if (busy) { target = Math.min(target, atLine); if (front > -STOP - 2) c.yieldT = (c.yieldT || 0) + dt; }
+    else if (front >= -STOP + .2 && front < 1.6 && !c.tlock && crossingBusy(c, 1, true)) target = Math.min(target, Math.max(0, (1.7 - front) * 1.5));
+    if (front > -STOP + 1 || c.u < -30) c.yieldT = 0;
+    // carrefour : un seul axe à la fois ; pour tourner, il faut le carrefour entier libre
+    const inBox = front > -STOP - .6 && c.u - c.hl < EXIT, turning = typeof c.plan === 'number';
+    if (turning && !c.tlock) {
+      if (front < -STOP + .2 && front > -STOP - 9) {
+        const T = turnPlan(c, c.plan), free = lock.axis === null && !lock.ids.size && !cars.some(o => o !== c && (o.turn || (o.lane === T.ln2 && o.u > -1 && o.u < T.u2 + 8)));
+        if (free && !busy && front > -STOP - 3 && target > .5) { lock.axis = 'T'; lock.ids.add(c.cid); c.tlock = T; if (lock.wantT === c.cid) lock.wantT = null; }
+        else { target = Math.min(target, atLine); if (front > -STOP - 1.5 && (lock.wantT == null || !cars.some(o => o.cid === lock.wantT && typeof o.plan === 'number' && !o.tlock && !o.turn))) lock.wantT = c.cid; }
+      } else if (front >= -STOP + .2) { c.plan = 'tout droit'; if (lock.wantT === c.cid) lock.wantT = null; }   // trop tard pour tourner
     }
-    if (inBox && (lock.axis === null || lock.axis === ln.axis)) { lock.axis = ln.axis; lock.ids.add(c.cid); }
+    if (c.tlock) {   // engagée : tout droit jusqu'au début de l'arc, puis virage
+      target = Math.min(target, 4);
+      if (c.u >= c.tlock.u0) { c.turn = Object.assign(c.tlock, { t: c.u - c.tlock.u0 }); c.tlock = null; }
+    } else {
+      if (!turning && front < -STOP + .2 && front > -STOP - 9) {
+        if ((lock.axis && lock.axis !== ln.axis) || (lock.wantT != null && lock.wantT !== c.cid && !lock.ids.has(c.cid))) target = Math.min(target, atLine);
+        else if (front > -STOP - 3 && !busy) { lock.axis = ln.axis; lock.ids.add(c.cid); }
+      }
+      if (!turning && inBox && (lock.axis === null || lock.axis === ln.axis) && (lock.wantT == null || lock.ids.has(c.cid))) { lock.axis = ln.axis; lock.ids.add(c.cid); }
+    }
     if (c.u - c.hl > EXIT && lock.ids.delete(c.cid) && !lock.ids.size) lock.axis = null;
     // bloquée plus de 10 s : elle repart quand même, au pas, sans tenir compte de ce qui la bloque
     c.stuck = c.v < .3 && target < .5 && !(c.force > 0) ? (c.stuck || 0) + dt : 0;
@@ -1531,6 +1702,7 @@ function updateTraffic(dt, agents) {
     if (c.force > 0) { c.force -= dt; target = Math.max(target, 3.5); }
     if (c.hold) target = 0;   // on vous propose de la conduire : elle attend
     c.v += Math.max(-9 * dt, Math.min(3 * dt, target - c.v));
+    c.brake = c.v - target > .3 || c.v < .2;
     c.u += c.v * dt;
     if (c.u > LOOP) { c.u -= 2 * LOOP; if (lock.ids.delete(c.cid) && !lock.ids.size) lock.axis = null; }
     const [x, z] = laneXZ(ln, c.u); c.position.set(x, 0, z);
@@ -1789,6 +1961,7 @@ function updatePeds(dt) {
     const r = p.route, A = r[p.seg], Bp = r[p.seg + 1];
     const sl = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]), dx = (Bp[0] - A[0]) / sl, dz = (Bp[1] - A[1]) / sl, nx = -dz, nz = dx;
     const bx = A[0] + dx * p.t, bz = A[1] + dz * p.t;
+    p.dir = [dx, dz];
     let go = p.speed;
     if (p.wait > 0) { p.wait -= dt; go = 0; }
     // de temps en temps : s'arrêter pour téléphoner, ou marcher en lisant un message
@@ -1799,9 +1972,9 @@ function updatePeds(dt) {
     // au bord du trottoir : attendre qu'aucune voiture n'arrive
     const nxp = bx + dx * .8, nzp = bz + dz * .8;
     if (go && !onRoad(bx, bz) && onRoad(nxp, nzp)) for (const c of cars) {
-      if (c.v < 1) continue;
+      if (c.v < 1 && !(c.yieldT > 3)) continue;
       const [a, lat] = toLane(c.lane, nxp, nzp), ahead = a - c.u;   // voiture qui arrive vers le point de traversée
-      if (ahead > -c.hl && ahead < 3 + c.v * 1.6 && Math.abs(lat) < 3) go = 0;
+      if (ahead > -c.hl && ahead < (c.yieldT > 3 ? 13 : 2 + c.v * c.v / 9 + c.v * .4) && Math.abs(lat) < (c.yieldT > 3 ? 4 : 3)) go = 0;   // trop près pour qu'elle s'arrête : on attend
     }
     // évitement : décalage latéral le plus proche de la trajectoire qui soit libre
     // vous êtes devant, sur son chemin : s'écarter tôt (vers le côté libre le plus proche) et ralentir un peu
@@ -2215,7 +2388,7 @@ const headMap = new V3(), _inv = new THREE.Matrix4();
 function insideSolid(p) { for (const s of p.y < -1 ? ugSolids[p.y < lvl(-1) - .3 ? -2 : -1] : solids) if (p.x > s.x0 + .05 && p.x < s.x1 - .05 && p.z > s.z0 + .05 && p.z < s.z1 - .05 && p.y < s.y1) return true; return false; }
 function updateWorld(dt) {
   const ag = agentPts();
-  updateTraffic(dt, ag); for (const c of myCars) dynSolids.push(carBox(c));
+  updateTraffic(dt, ag); for (const c of myCars) dynSolids.push(carBox(c)); updateCarLooks(dt);
   updatePeds(dt); updateIdlers(dt, performance.now() / 1000); updateCashier(dt); updateElevator(dt); updateFall(dt); updateFolk(dt); updateEnv(dt); waterT.offset.y += dt * 1.4;
   const d = Math.min(...ag.map(p => Math.hypot(p.x - SH.x0, p.z - SH.dz)));
   doorT += ((d < 2.6 ? 1 : 0) - doorT) * Math.min(1, dt * 2.5);
@@ -3699,7 +3872,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { AMB, solids, peds, idlers, amb: () => ({ on: AMB.on, ctx: actx && actx.state, g: AMB.on ? { city: +AMB.city.g.gain.value.toFixed(3), wind: +AMB.wind.g.gain.value.toFixed(3), vent: +AMB.vent.g.gain.value.toFixed(3), fire: +AMB.fire.g.gain.value.toFixed(3), wet: +AMB.wet.gain.value.toFixed(2), bus: +AMB.bus.gain.value.toFixed(2) } : null, next: Object.fromEntries(Object.entries(AMB.next).map(([k, v]) => [k, +(v - actx.currentTime).toFixed(1)])) }), veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { AMB, solids, peds, idlers, lock, LANES, amb: () => ({ on: AMB.on, ctx: actx && actx.state, g: AMB.on ? { city: +AMB.city.g.gain.value.toFixed(3), wind: +AMB.wind.g.gain.value.toFixed(3), vent: +AMB.vent.g.gain.value.toFixed(3), fire: +AMB.fire.g.gain.value.toFixed(3), wet: +AMB.wet.gain.value.toFixed(2), bus: +AMB.bus.gain.value.toFixed(2) } : null, next: Object.fromEntries(Object.entries(AMB.next).map(([k, v]) => [k, +(v - actx.currentTime).toFixed(1)])) }), veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
