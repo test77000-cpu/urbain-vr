@@ -92,7 +92,7 @@ li{margin:4px 0}
     <p class="small">Votre contact reçoit le lien : il l'ouvre une fois avec internet (le jeu s'enregistre sur son téléphone), puis il peut jouer sans connexion.</p>
     <button id="inst" hidden>Installer sur l'écran d'accueil</button>
   </details>
-  <p class="small" id="ver">Version 65 · sons d’ambiance</p>
+  <p class="small" id="ver">Version 66 · son en 3D</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1888,27 +1888,64 @@ function ambInit() {
   AMB.city2 = bed(AMB.white, 'bandpass', 900, .7, .8);            // souffle lointain
   AMB.wind = bed(AMB.white, 'bandpass', 420, 1.2, .6);            // vent (fréquence et force varient)
   AMB.vent = bed(AMB.brown, 'lowpass', 160, .8);                  // ventilation des sous-sols
-  AMB.fire = bed(AMB.brown, 'lowpass', 700, .6, 1.3);             // souffle du feu
+  AMB.fire = bed(AMB.brown, 'lowpass', 700, .6, 1.3);             // souffle du feu (placé sur le fût)
+  AMB.fire.g.disconnect(); AMB.firePan = ambPanner(0, -50, 0, 1.5); AMB.fire.g.connect(AMB.firePan).connect(AMB.dry);
   const tone = (f, type, gain) => { const o = A.createOscillator(), g = A.createGain(); o.type = type; o.frequency.value = f; g.gain.value = 0; o.connect(g).connect(AMB.dry); o.start(); return { o, g, k: gain }; };
   AMB.hum = [tone(50, 'sine', 1), tone(100, 'sine', .5)];         // transformateur, gaines
   AMB.buzz = (() => { const o = A.createOscillator(), bp = A.createBiquadFilter(), g = A.createGain(); o.type = 'sawtooth'; o.frequency.value = 100; bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 3; g.gain.value = 0; o.connect(bp).connect(g).connect(AMB.dry); o.start(); return { g }; })();   // néons
   AMB.on = true;
 }
 // petits sons ponctuels : envoyés à gauche ou à droite, avec ou sans écho
-function ambOut(pan, wet) {
-  const A = actx, p = A.createStereoPanner(), g = A.createGain(); p.pan.value = pan; g.gain.value = 1; p.connect(g); g.connect(AMB.dry);
+// son placé dans l'espace (HRTF) : [x, y, z] dans le repère du quartier ; ref = distance où il garde son volume
+function ambPanner(x, y, z, ref = 3) {
+  const p = actx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = 1; p.maxDistance = 1e4;
+  if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z);
+  return p;
+}
+function ambOut(at, wet) {
+  const A = actx, [x, y, z, ref] = at || [headMap.x, headMap.y, headMap.z - 3, 3], p = ambPanner(x, y, z, ref), g = A.createGain(); g.gain.value = 1; p.connect(g); g.connect(AMB.dry);
   if (wet) { const w = A.createGain(); w.gain.value = wet; g.connect(w).connect(AMB.verb); }
   return p;
 }
-const rp = () => Math.random() * 1.6 - .8;
+// un point au hasard autour de la tête, entre r0 et r1 mètres, à dy au-dessus du sol où l'on est
+function around(r0, r1, dy, ref) { const a = Math.random() * 6.283, r = r0 + Math.random() * (r1 - r0); return [headMap.x + Math.cos(a) * r, elev + dy, headMap.z + Math.sin(a) * r, ref || Math.max(2, r0)]; }
+// l'oreille suit la tête (position et orientation)
+const _lf = new V3(), _lu = new V3(), _lm = new THREE.Matrix4();
+function ambListener() {
+  const L = actx.listener;
+  if (mode === 'xr') _lm.multiplyMatrices(_inv, headM); else _lm.copy(cam.matrixWorld);
+  const e = _lm.elements; _lf.set(-e[8], -e[9], -e[10]).normalize(); _lu.set(e[4], e[5], e[6]).normalize();
+  if (L.positionX) { L.positionX.value = headMap.x; L.positionY.value = headMap.y; L.positionZ.value = headMap.z; L.forwardX.value = _lf.x; L.forwardY.value = _lf.y; L.forwardZ.value = _lf.z; L.upX.value = _lu.x; L.upY.value = _lu.y; L.upZ.value = _lu.z; }
+  else { L.setPosition(headMap.x, headMap.y, headMap.z); L.setOrientation(_lf.x, _lf.y, _lf.z, _lu.x, _lu.y, _lu.z); }
+}
+// voitures qui passent : les 4 plus proches ont chacune leur moteur et leurs pneus, placés sur la voiture
+function ambCars(on) {
+  const A = actx, t = A.currentTime;
+  if (!AMB.carV) AMB.carV = [0, 1, 2, 3].map(() => {
+    const src = A.createBufferSource(), lp = A.createBiquadFilter(), o = A.createOscillator(), ol = A.createBiquadFilter(), og = A.createGain(), g = A.createGain(), p = ambPanner(0, -50, 0, 4);
+    src.buffer = AMB.brown; src.loop = true; lp.type = 'lowpass'; lp.frequency.value = 400; o.type = 'sawtooth'; o.frequency.value = 40; ol.type = 'lowpass'; ol.frequency.value = 180; og.gain.value = .35; g.gain.value = 0;
+    src.connect(lp).connect(g); o.connect(ol).connect(og).connect(g); g.connect(p).connect(AMB.dry); src.start(0, Math.random() * 3); o.start();
+    return { lp, o, g, p, car: null };
+  });
+  const list = on ? cars.filter(c => c !== drv.car && c.visible !== false).map(c => [c, Math.hypot(c.position.x - headMap.x, c.position.z - headMap.z)]).filter(([, d]) => d < 45).sort((a, b) => a[1] - b[1]).slice(0, 4).map(([c]) => c) : [];
+  for (const v of AMB.carV) if (v.car && !list.includes(v.car)) v.car = null;
+  for (const c of list) if (!AMB.carV.some(v => v.car === c)) { const v = AMB.carV.find(v => !v.car); if (v) v.car = c; }
+  for (const v of AMB.carV) {
+    const c = v.car, sp = c ? Math.abs(c.v || 0) : 0;
+    v.g.gain.setTargetAtTime(c ? .05 + .09 * Math.min(1, sp / 8) : 0, t, .15);
+    if (!c) continue;
+    const P = v.p; if (P.positionX) { P.positionX.setTargetAtTime(c.position.x, t, .03); P.positionY.setTargetAtTime(.5, t, .03); P.positionZ.setTargetAtTime(c.position.z, t, .03); } else P.setPosition(c.position.x, .5, c.position.z);
+    v.lp.frequency.setTargetAtTime(250 + sp * 90, t, .2); v.o.frequency.setTargetAtTime(32 + sp * 5, t, .2);
+  }
+}
 function ambDrip(t) {   // goutte d'eau : petit « plic » dont la note descend
   const A = actx, o = A.createOscillator(), g = A.createGain(), f = 900 + Math.random() * 1400; o.type = 'sine';
   o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * .45, t + .07);
   g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.09 * (.4 + Math.random() * .6), t + .004); g.gain.exponentialRampToValueAtTime(.0001, t + .12);
-  o.connect(g).connect(ambOut(rp(), 1.4)); o.start(t); o.stop(t + .15);
+  o.connect(g).connect(ambOut(AMB.at, 1.4)); o.start(t); o.stop(t + .15);
 }
 function ambClang(t, big) {   // coup métallique au loin (tuyau, porte) : partiels inharmoniques
-  const A = actx, out = ambOut(rp(), 2.2), f0 = (big ? 90 : 160) * (1 + Math.random() * .5);
+  const A = actx, out = ambOut(AMB.at, 2.2), f0 = (big ? 90 : 160) * (1 + Math.random() * .5);
   for (const [k, a] of [[1, .05], [2.76, .03], [5.4, .018], [8.9, .01]]) {
     const o = A.createOscillator(), g = A.createGain(); o.frequency.value = f0 * k; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(a, t + .005); g.gain.exponentialRampToValueAtTime(.0001, t + (big ? 2.2 : 1.2) / Math.sqrt(k));
     o.connect(g).connect(out); o.start(t); o.stop(t + 2.5);
@@ -1921,7 +1958,7 @@ function ambNoise(t, dur, type, f, gain, out, q = .7) {
   src.connect(fl).connect(g).connect(out); src.start(t, Math.random() * 2); src.stop(t + dur + .05);
 }
 function ambSqueak(t) {   // rat : couinements aigus
-  const A = actx, out = ambOut(rp(), .6);
+  const A = actx, out = ambOut(AMB.at, .6);
   for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i++) {
     const o = A.createOscillator(), g = A.createGain(), u = t + i * (.09 + Math.random() * .06), f = 3200 + Math.random() * 1500; o.type = 'triangle';
     o.frequency.setValueAtTime(f, u); o.frequency.linearRampToValueAtTime(f * 1.25, u + .04); o.frequency.linearRampToValueAtTime(f * .9, u + .07);
@@ -1929,7 +1966,7 @@ function ambSqueak(t) {   // rat : couinements aigus
   }
 }
 function ambBird(t) {   // oiseau : suite de petits sifflements glissés
-  const A = actx, out = ambOut(rp(), .15), n = 2 + Math.floor(Math.random() * 5), f = 2600 + Math.random() * 1800, sp = .08 + Math.random() * .06;
+  const A = actx, out = ambOut(AMB.at, .15), n = 2 + Math.floor(Math.random() * 5), f = 2600 + Math.random() * 1800, sp = .08 + Math.random() * .06;
   for (let i = 0; i < n; i++) {
     const o = A.createOscillator(), g = A.createGain(), u = t + i * sp; o.type = 'sine';
     o.frequency.setValueAtTime(f * (1 + .15 * Math.sin(i * 1.7)), u); o.frequency.exponentialRampToValueAtTime(f * (Math.random() < .5 ? 1.35 : .75), u + sp * .7);
@@ -1937,27 +1974,28 @@ function ambBird(t) {   // oiseau : suite de petits sifflements glissés
   }
 }
 function ambHorn(t) {   // klaxon au loin
-  const A = actx, out = ambOut(rp(), .5), lp = A.createBiquadFilter(), g = A.createGain(), d = .25 + Math.random() * .5; lp.type = 'lowpass'; lp.frequency.value = 900;
+  const A = actx, out = ambOut(AMB.at, .5), lp = A.createBiquadFilter(), g = A.createGain(), d = .25 + Math.random() * .5; lp.type = 'lowpass'; lp.frequency.value = 900;
   g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.025, t + .02); g.gain.setValueAtTime(.025, t + d); g.gain.exponentialRampToValueAtTime(.0001, t + d + .08); lp.connect(g).connect(out);
   for (const f of [392, 494]) { const o = A.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f * (.9 + Math.random() * .2); o.connect(lp); o.start(t); o.stop(t + d + .1); }
 }
 function ambSiren(t) {   // sirène lointaine (pin-pon)
-  const A = actx, out = ambOut(rp(), .8), o = A.createOscillator(), lp = A.createBiquadFilter(), g = A.createGain(); o.type = 'triangle'; lp.type = 'lowpass'; lp.frequency.value = 1500;
+  const A = actx, out = ambOut(AMB.at, .8), o = A.createOscillator(), lp = A.createBiquadFilter(), g = A.createGain(); o.type = 'triangle'; lp.type = 'lowpass'; lp.frequency.value = 1500;
   for (let i = 0; i < 8; i++) o.frequency.setValueAtTime(i % 2 ? 588 : 440, t + i * .45);
   g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.012, t + 1.2); g.gain.setValueAtTime(.012, t + 2.4); g.gain.exponentialRampToValueAtTime(.0001, t + 3.6);
   o.connect(lp).connect(g).connect(out); o.start(t); o.stop(t + 3.7);
 }
 function ambDoor(t) {   // portière qui claque au loin, parfois suivie du bip de verrouillage
-  const out = ambOut(rp(), 1.6); ambNoise(t, .18, 'lowpass', 300, .12, out); ambNoise(t, .05, 'bandpass', 1800, .03, out, 2);
+  const out = ambOut(AMB.at, 1.6); ambNoise(t, .18, 'lowpass', 300, .12, out); ambNoise(t, .05, 'bandpass', 1800, .03, out, 2);
   if (Math.random() < .5) for (const [d, f] of [[.7, 1900], [.85, 1900]]) { const A = actx, o = A.createOscillator(), g = A.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(.0001, t + d); g.gain.exponentialRampToValueAtTime(.008, t + d + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d + .09); o.connect(g).connect(out); o.start(t + d); o.stop(t + d + .1); }
 }
 function ambCrackle(t, k) {   // crépitement du feu
-  const out = ambOut(rp() * .5, .2); for (let i = 0; i < 3; i++) ambNoise(t + Math.random() * .25, .02 + Math.random() * .03, 'highpass', 1500 + Math.random() * 2500, .05 * k * (.3 + Math.random()), out);
+  const out = ambOut(AMB.fireAt, .2); for (let i = 0; i < 3; i++) ambNoise(t + Math.random() * .25, .02 + Math.random() * .03, 'highpass', 1500 + Math.random() * 2500, .05 * k * (.3 + Math.random()), out);
 }
 // réglage continu, appelé à chaque image (fin de updateEnv)
 function ambience() {
   if (!actx) return; if (!AMB.on) ambInit();
   const t = actx.currentTime, T = (g, v, tc = .8) => g.gain.setTargetAtTime(v, t, tc);
+  ambListener();
   const l = ugLevel(), menu = mode === 'menu', hi = Math.max(0, elev - 1), course = onCourseLvl(), indoor = !l && elev > 1 && !onRoofLvl() && !course && inTowerXZ(headMap.x, headMap.z);
   T(AMB.bus, menu ? 0 : 1, .5);
   const day = Math.min(1, Math.max(0, (ENV.day - .2) / .4)), dim = l === -2 ? ugDim() : 1;
@@ -1973,18 +2011,20 @@ function ambience() {
   T(AMB.buzz.g, l === -1 ? .0035 : l === -2 ? .004 * (.3 + .7 * dim) * (Math.random() < .03 ? 0 : 1) : 0, .05);
   T(AMB.wet, l ? (l === -2 ? .55 : .4) : .08);
   // feu du −2 : plus fort quand on s'en approche
-  let fk = 0; const B = ugB[-2];
-  if (l === -2 && B) for (const f of B.fx.fires) fk = Math.max(fk, 1 / (1 + Math.hypot(headMap.x - f.position.x, headMap.z - f.position.z) ** 2 / 4));
-  T(AMB.fire.g, .14 * fk, .3);
+  let fk = 0, fb = null; const B = ugB[-2];
+  if (l === -2 && B) for (const f of B.fx.fires) { const k = 1 / (1 + Math.hypot(headMap.x - f.position.x, headMap.z - f.position.z) ** 2 / 4); if (k > fk) { fk = k; fb = f; } }
+  if (fb) { AMB.fireAt = [fb.position.x, fb.position.y + .3, fb.position.z, 1.5]; const P = AMB.firePan; if (P.positionX) { P.positionX.value = fb.position.x; P.positionY.value = fb.position.y + .3; P.positionZ.value = fb.position.z; } else P.setPosition(...AMB.fireAt); }
+  T(AMB.fire.g, fb ? .2 : 0, .3);
+  ambCars(!l && !menu && elev < 25);
   // sons ponctuels
   const N = AMB.next, due = (k, a, b) => { if (N[k] === undefined) N[k] = t + a + Math.random() * (b - a); if (t < N[k]) return false; N[k] = t + a + Math.random() * (b - a); return true; };
   if (menu) return;
-  if (l === -2) { if (due('drip', .4, 2.6)) ambDrip(t + .05); if (due('clang', 12, 35)) ambClang(t + .05, Math.random() < .4); if (due('rat', 15, 45)) ambSqueak(t + .05); if (fk > .05 && due('crack', .08, .5)) ambCrackle(t + .02, fk); }
-  else if (l === -1) { if (due('door', 12, 35)) ambDoor(t + .05); if (due('drip1', 4, 14)) ambDrip(t + .05); if (due('clang1', 30, 70)) ambClang(t + .05, true); }
+  if (l === -2) { if (due('drip', .4, 2.6)) { AMB.at = around(1.5, 9, 2.7, 2); ambDrip(t + .05); } if (due('clang', 12, 35)) { AMB.at = around(8, 20, 1.5, 8); ambClang(t + .05, Math.random() < .4); } if (due('rat', 15, 45)) { AMB.at = around(1.5, 5, .05, 1.5); ambSqueak(t + .05); } if (fk > .05 && due('crack', .08, .5)) ambCrackle(t + .02, fk); }
+  else if (l === -1) { if (due('door', 12, 35)) { AMB.at = around(6, 22, 1, 6); ambDoor(t + .05); } if (due('drip1', 4, 14)) { AMB.at = around(2, 9, 2.7, 2); ambDrip(t + .05); } if (due('clang1', 30, 70)) { AMB.at = around(10, 22, 1.5, 10); ambClang(t + .05, true); } }
   else if (!indoor) {
-    if (day > .5 && ENV.rain < .3 && hi < 15 && due('bird', 2.5, 9)) ambBird(t + .05);
-    if (hi < 20 && due('horn', 20, 55)) ambHorn(t + .05);
-    if (due('siren', 70, 160)) ambSiren(t + .05);
+    if (day > .5 && ENV.rain < .3 && hi < 15 && due('bird', 2.5, 9)) { AMB.at = around(5, 18, 5 + Math.random() * 6, 6); AMB.at[1] = Math.max(AMB.at[1], 4); ambBird(t + .05); }
+    if (hi < 20 && due('horn', 20, 55)) { AMB.at = around(30, 60, 1, 30); AMB.at[1] = 1; ambHorn(t + .05); }
+    if (due('siren', 70, 160)) { AMB.at = around(70, 120, 2, 70); AMB.at[1] = 2; ambSiren(t + .05); }
   }
 }
 const ENV = { day: S.clarte / 100, cloud: 0, rain: 0, snow: 0 };
