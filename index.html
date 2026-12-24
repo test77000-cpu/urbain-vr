@@ -54,7 +54,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la ville…</p>
 <main id="menu">
   <h1>Quartier <span>VR</span></h1>
-  <p class="small" id="ver">Version 75 · limite des 25 m au sol, nature et maison au bout, 5 boutiques</p>
+  <p class="small" id="ver">Version 76 · étage −3 : salle des piliers et deux coéquipiers</p>
   <p class="lead">Un carrefour de 25 × 25 m à parcourir à pied, téléphone dans le casque : trois immeubles à deux étages, une tour de dix étages, deux ruelles pavées, des voitures qui circulent, des passants et une épicerie au rez-de-chaussée où l'on peut entrer.</p>
   <button id="go" class="primary" disabled>Entrer en VR – marcher pour de vrai</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -391,7 +391,7 @@ function obj(geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) 
   add(g, mat);
 }
 const blk = (x0, x1, y0, y1, z0, z1, mat) => { for (const [a, b] of cut(x0, x1)) for (const [c, d] of cut(z0, z1)) obj(UB, mat, (a + b) / 2, (y0 + y1) / 2, (c + d) / 2, b - a, y1 - y0, d - c); };
-const solids = [], roofs = [], facades = [], ugSolids = { '-1': [], '-2': [] };   // roofs : dessus des immeubles (pour l'hélicoptère) ; facades : pour les balcons et les fenêtres éclairées
+const solids = [], roofs = [], facades = [], ugSolids = { '-1': [], '-2': [], '-3': [] };   // roofs : dessus des immeubles (pour l'hélicoptère) ; facades : pour les balcons et les fenêtres éclairées
 const solid = (x0, x1, z0, z1, y1 = 99) => { const a = Math.min(x0, x1), b = Math.max(x0, x1), c = Math.min(z0, z1), d = Math.max(z0, z1); if (!boxInPark(a, b, c, d)) solids.push({ x0: a, x1: b, z0: c, z1: d, y1 }); };
 
 function quad(P, N, U, a, b, c, d, n, ua, ub, uc, ud) {
@@ -768,7 +768,7 @@ building(-H, -SW, -H, -SW, 10, TOWER, { noGround: true, noSolid: true, noCap: tr
 // La tour se visite : porte d'entrée sur la rue (façade est), hall, ascenseur, 10 étages vitrés
 const TW = { x0: -H, x1: -SW, z0: -H, z1: -SW, d0: -9.1, d1: -7.9, dh: 2.5 };
 const lvl = n => n < 0 ? n * 3.2 : n === 0 ? 0 : n === 11 ? GH + 10 * FH + .4 : GH + (n - 1) * FH + .1;   // hauteur du plancher de l'étage n (11 = le toit ; −1 et −2 : sous-sols)
-const FLOORS = Array.from({ length: 14 }, (_, i) => i - 2);
+const FLOORS = Array.from({ length: 15 }, (_, i) => i - 3);
 // toit-terrasse : dalle percée pour l'ascenseur, gravier, garde-corps (ouvert à l'est pour la planche) et planche de 2 m au-dessus du vide
 const RT = lvl(11), CAP = { x0: -H - .22, x1: -SW + .22, z0: -H - .22, z1: -SW + .22 };
 const PLANK = { x0: -SW - .9, x1: CAP.x1 + 2, z0: -8.73, z1: -8.27 };
@@ -1029,8 +1029,8 @@ tParts = new Map();
   }
   // gaine d'ascenseur (ouverte à chaque étage côté est)
   const KT = RT + 2.75;   // haut de l'édicule d'ascenseur sur le toit
-  blk(SHAFT.x0, SHAFT.c0, lvl(-2) - .1, KT, SHAFT.z0, SHAFT.z1, shaftM); blk(SHAFT.c0, SHAFT.c1, lvl(-2) - .1, KT, SHAFT.z0, SHAFT.c0, shaftM); blk(SHAFT.c0, SHAFT.c1, lvl(-2) - .1, KT, SHAFT.c1, SHAFT.z1, shaftM);
-  blk(SHAFT.c1, SHAFT.x1, lvl(-2) - .1, KT, SHAFT.z0, SHAFT.door0, shaftM); blk(SHAFT.c1, SHAFT.x1, lvl(-2) - .1, KT, SHAFT.door1, SHAFT.z1, shaftM);
+  blk(SHAFT.x0, SHAFT.c0, lvl(-3) - .1, KT, SHAFT.z0, SHAFT.z1, shaftM); blk(SHAFT.c0, SHAFT.c1, lvl(-3) - .1, KT, SHAFT.z0, SHAFT.c0, shaftM); blk(SHAFT.c0, SHAFT.c1, lvl(-3) - .1, KT, SHAFT.c1, SHAFT.z1, shaftM);
+  blk(SHAFT.c1, SHAFT.x1, lvl(-3) - .1, KT, SHAFT.z0, SHAFT.door0, shaftM); blk(SHAFT.c1, SHAFT.x1, lvl(-3) - .1, KT, SHAFT.door1, SHAFT.z1, shaftM);
   blk(SHAFT.x0 - .12, SHAFT.x1 + .12, KT, KT + .15, SHAFT.z0 - .12, SHAFT.z1 + .12, lam(0x6d7378));
   const steel = lam(0x9aa2a8);
   for (const n of FLOORS) {
@@ -1039,7 +1039,7 @@ tParts = new Map();
     blk(SHAFT.c1, SHAFT.x1, y + 2.25, top, SHAFT.door0, SHAFT.door1, shaftM);
     blk(SHAFT.x1, SHAFT.x1 + .04, y, y + 2.33, SHAFT.door0 - .08, SHAFT.door0, steel); blk(SHAFT.x1, SHAFT.x1 + .04, y, y + 2.33, SHAFT.door1, SHAFT.door1 + .08, steel);
     blk(SHAFT.x1, SHAFT.x1 + .04, y + 2.25, y + 2.33, SHAFT.door0, SHAFT.door1, steel);
-    panel(tmat(signTex(n === -1 ? 'Parking  −1' : n === -2 ? 'Sous-sol  −2' : n === 0 ? 'Rez-de-chaussée' : n === 11 ? 'Toit' : n === 1 ? '1er étage' : n + 'e étage', '#2b3238', '#f2b33d', 512, 96, 'bold 52px system-ui, sans-serif')), SHAFT.x1 + .045, y + 2.6, -8.5, .9, .17, Math.PI / 2);
+    panel(tmat(signTex(n === -1 ? 'Parking  −1' : n === -2 ? 'Sous-sol  −2' : n === -3 ? 'Niveau  −3 · piliers' : n === 0 ? 'Rez-de-chaussée' : n === 11 ? 'Toit' : n === 1 ? '1er étage' : n + 'e étage', '#2b3238', '#f2b33d', 512, 96, 'bold 52px system-ui, sans-serif')), SHAFT.x1 + .045, y + 2.6, -8.5, .9, .17, Math.PI / 2);
   }
   // à chaque étage : deux bancs face aux fenêtres (ouest et nord), plantes dans les angles
   for (let n = 0; n <= 10; n++) {
@@ -1790,10 +1790,10 @@ const cars = [];
   const c = makeCar(col, type); c.paint = new THREE.Color(col); c.lane = LANES[li]; c.u = u; c.v = 5; c.cid = i; c.rotation.y = c.lane.ry;
   world.add(c); cars.push(c);
 });
-/* ---------- Sous-sols de la tour (par l'ascenseur) : −1 parking, −2 sous-sol glauque au plan du quartier ----------
+/* ---------- Sous-sols de la tour (par l'ascenseur) : −1 parking, −2 sous-sol glauque au plan du quartier, −3 salle des piliers ----------
    Géométrie à part (hors éclairage précalculé), affichée seulement quand on est au niveau ; hasard propre (ne décale pas la ville). */
 const UG_E = LN[1], UG_H = 2.85;   // demi-étendue (jusqu'aux ruelles arrière) ; hauteur sous plafond
-const UGG = { '-1': new THREE.Group(), '-2': new THREE.Group() };
+const UGG = { '-1': new THREE.Group(), '-2': new THREE.Group(), '-3': new THREE.Group() };
 for (const k in UGG) { UGG[k].visible = false; world.add(UGG[k]); }
 let us = 4242; const ur = () => { us = us + 0x6D2B79F5 | 0; let t = Math.imul(us ^ us >>> 15, 1 | us); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const upick = a => a[Math.floor(ur() * a.length)];
@@ -1821,7 +1821,7 @@ const tubeAt = (x, z, along, tubeM, poolM, pr = 2.4) => {   // néon au plafond 
 const ugSolidsOf = (l, fn) => { const n0 = solids.length; fn(); ugSolids[l].push(...solids.splice(n0)); };
 const ugMeshes = l => { for (const [mat, list] of tParts) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.matrixAutoUpdate = false; m.updateMatrix(); UGG[l].add(m); } tParts = null; tY = 0; };
 const ugSolid = (l, x0, x1, z0, z1, y1 = 9) => ugSolids[l].push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), y1 });
-for (const l of [-1, -2]) {   // les murs du bord (au-delà : rien)
+for (const l of [-1, -2, -3]) {   // les murs du bord (au-delà : rien)
   const E = UG_E, F = E + 6;
   ugSolid(l, -F, F, -F, -E); ugSolid(l, -F, F, E, F); ugSolid(l, -F, -E, -F, F); ugSolid(l, E, F, -F, F);
 }
@@ -1995,16 +1995,53 @@ const ugNeon = { flick: null, flickPool: null };
   panel(tmat(signTex('−2', '#3a3a3a', '#d8d0b0', 256, 256, 'bold 150px system-ui, sans-serif')), SHAFT.x1 + .045, 1.35, SHAFT.z0 + .27, .4, .4, Math.PI / 2);
   ugMeshes(-2);
 }
-const ugLevel = () => elev < -1 ? (elev < lvl(-1) - 1.5 ? -2 : -1) : 0;
+/* ===== −3 : la salle des piliers (progression tactique) =====
+   Piliers tous les 3,6 m dans les deux sens ; deux coéquipiers progressent devant vous, un à gauche, un à droite, toujours un pilier
+   en avance : ils attendent que vous soyez arrivé à un pilier pour passer au suivant. */
+const PIL = [-12.6, -9, -5.4, -1.8, 1.8, 5.4, 9, 12.6], PIL_H = .3;
+const pilOk = (x, z) => !(x > SHAFT.x0 - 1.2 && x < SHAFT.x1 + 1.2 && z > SHAFT.z0 - 1.2 && z < SHAFT.z1 + 1.2);
+{
+  tParts = new Map(); tY = lvl(-3); const E = UG_E;
+  const floorT = tex(512, 512, g => { g.fillStyle = '#6e706f'; g.fillRect(0, 0, 512, 512); uspeck(g, 512, 512, 26000, .1); ustain(g, 10, '30,30,30', .1, .25, 20, 80); g.fillStyle = 'rgba(0,0,0,.18)'; for (let i = 0; i < 512; i += 128) { g.fillRect(i, 0, 2, 512); g.fillRect(0, i, 512, 2); } });
+  const ceilT = tex(512, 512, g => { g.fillStyle = '#8f9190'; g.fillRect(0, 0, 512, 512); uspeck(g, 512, 512, 15000, .08); });
+  const wallT = tex(512, 512, g => { g.fillStyle = '#9a9c98'; g.fillRect(0, 0, 512, 512); uspeck(g, 512, 512, 16000, .08); g.fillStyle = '#2b3a4a'; g.fillRect(0, 380, 512, 132); g.fillStyle = '#d8dde2'; g.fillRect(0, 372, 512, 8); ustain(g, 6, '40,40,38', .08, .2, 30, 90); });
+  const pilT = tex(256, 256, g => { g.fillStyle = '#a7a9a5'; g.fillRect(0, 0, 256, 256); uspeck(g, 256, 256, 6000, .1); g.fillStyle = 'rgba(0,0,0,.08)'; for (let i = 0; i < 256; i += 32) g.fillRect(0, i, 256, 2); }, true);
+  const hazT = tex(128, 128, g => { g.fillStyle = '#1d1d1d'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#e8e8e2'; for (let i = -128; i < 256; i += 48) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 24, 0); g.lineTo(i + 24 - 128, 128); g.lineTo(i - 128, 128); g.fill(); } });
+  holedRect(-E, E, -E, E, (a, b, c, d) => add(flat(a, b, c, d, 0, 4), tmat(floorT)));
+  holedRect(-E, E, -E, E, (a, b, c, d) => add(flat(a, b, c, d, UG_H, 4, true), tmat(ceilT)));
+  add(wallsGeo(inFaces(-E, E, -E, E), 4), tmat(wallT));
+  const pilM = tmat(pilT), hazM = tmat(hazT), numM = {};
+  PIL.forEach((x, i) => PIL.forEach((z, j) => {
+    if (!pilOk(x, z)) return;
+    blk(x - PIL_H, x + PIL_H, .8, UG_H, z - PIL_H, z + PIL_H, pilM); blk(x - PIL_H - .01, x + PIL_H + .01, 0, .8, z - PIL_H - .01, z + PIL_H + .01, hazM);
+    const name = 'ABCDEFGH'[j] + (i + 1); if (!numM[name]) numM[name] = tmat(signTex(name, '#20262c', '#e8ecef', 256, 128, 'bold 84px system-ui, sans-serif'));
+    for (const [dx, dz, ry] of [[0, 1, 0], [0, -1, Math.PI], [1, 0, Math.PI / 2], [-1, 0, -Math.PI / 2]]) panel(numM[name], x + dx * (PIL_H + .012), 1.75, z + dz * (PIL_H + .012), .34, .17, ry);
+    ugSolid(-3, x - PIL_H - .01, x + PIL_H + .01, z - PIL_H - .01, z + PIL_H + .01);
+  }));
+  // néons entre les rangées de piliers (une flaque de lumière par néon)
+  const tubeM = lam(0xffffff, { emissive: 0xe8f1ff, emissiveIntensity: 1 }), pM = poolMat(0xc4d4e2, .15);
+  for (const x of [-10.8, -3.6, 3.6, 10.8]) for (const z of [-10.8, -3.6, 3.6, 10.8]) tubeAt(x, z, 'x', tubeM, pM, 2.4);
+  // sortie de l'ascenseur : hachures, numéro du niveau
+  const hatchT = tex(256, 256, g => { g.strokeStyle = '#e8e8e2'; g.lineWidth = 22; for (let i = -256; i < 512; i += 64) { g.beginPath(); g.moveTo(i, 256); g.lineTo(i + 256, 0); g.stroke(); } g.lineWidth = 14; g.strokeRect(7, 7, 242, 242); }, false);
+  add(flat(SHAFT.x1 + .05, SHAFT.x1 + 1.6, SHAFT.z0, SHAFT.z1, .012, 2.2), tmat(hatchT, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
+  panel(tmat(signTex('−3', '#20262c', '#ffffff', 256, 256, 'bold 150px system-ui, sans-serif')), SHAFT.x1 + .045, 1.35, SHAFT.z0 + .27, .4, .4, Math.PI / 2);
+  // quelques caisses et fûts contre les murs
+  const crateM = lam(0x7a6040), drumM = lam(0x2f5a8a);
+  for (const [x, z] of [[13.9, -13.9], [13.9, -12.8], [-13.9, 13.9], [-12.8, 13.9], [13.9, 13.9]]) { blk(x - .45, x + .45, 0, .9, z - .45, z + .45, crateM); ugSolid(-3, x - .45, x + .45, z - .45, z + .45); }
+  for (const [x, z] of [[-13.9, 4], [-13.9, 4.7], [13.9, -3], [7, 14.1], [7.7, 14.1]]) { obj(cyl, drumM, x, .45, z, .29, .9, .29); ugSolid(-3, x - .3, x + .3, z - .3, z + .3); }
+  ugMeshes(-3);
+}
+const ugLevel = () => elev < -1 ? (elev < lvl(-2) - 1.5 ? -3 : elev < lvl(-1) - 1.5 ? -2 : -1) : 0;
 // éclairage et ambiance quand on est sous terre (appelé à la fin de updateEnv)
 function ugEnv() {
   const l = ugLevel();
-  UGG[-1].visible = Math.abs(elev - lvl(-1)) < 1.6; UGG[-2].visible = Math.abs(elev - lvl(-2)) < 1.6;
-  hemi.groundColor.setHex(l === -1 ? 0x8a8c8e : l === -2 ? 0x3a352a : 0x857a6c);
+  UGG[-1].visible = Math.abs(elev - lvl(-1)) < 1.6; UGG[-2].visible = Math.abs(elev - lvl(-2)) < 1.6; UGG[-3].visible = Math.abs(elev - lvl(-3)) < 1.6;
+  hemi.groundColor.setHex(l === -1 ? 0x8a8c8e : l === -2 ? 0x3a352a : l === -3 ? 0x6a6e72 : 0x857a6c);
   shopLight.intensity = l ? 0 : 14;
   if (!l) return;
   sun.intensity = 0; rain.visible = snow.visible = false; nightG.visible = false;
-  if (l === -1) { hemi.intensity = 1.25; hemi.color.setHex(0xe6eef4); scene.fog.color.setHex(0x2a2e33); scene.fog.near = 10; scene.fog.far = 42; if (ugB[-1]) { scene.fog.color.setHex(0x3a3f45); scene.fog.near = 16; scene.fog.far = 60; } }
+  if (l === -3) { hemi.intensity = 1.05; hemi.color.setHex(0xdde6ee); scene.fog.color.setHex(0x1d2126); scene.fog.near = 9; scene.fog.far = 38; }
+  else if (l === -1) { hemi.intensity = 1.25; hemi.color.setHex(0xe6eef4); scene.fog.color.setHex(0x2a2e33); scene.fog.near = 10; scene.fog.far = 42; if (ugB[-1]) { scene.fog.color.setHex(0x3a3f45); scene.fog.near = 16; scene.fog.far = 60; } }
   else if (ugB[-2]) { const dm = ugDim(); hemi.intensity = .15 + .95 * dm; hemi.color.setHex(0xb8aa86); scene.fog.color.setHex(0x1c1914).multiplyScalar(.3 + .7 * dm); scene.fog.near = 7; scene.fog.far = 34; }
   else {
     hemi.intensity = .85 * ugDim(); hemi.color.setHex(0xa89c78); scene.fog.color.setHex(0x0e0d0a); scene.fog.near = 2; scene.fog.far = 19;
@@ -2447,6 +2484,81 @@ function givePhone(P) {
 }
 for (const p of peds) { givePhone(p); p.yaw = null; p.act = null; p.actT = 0; p.cool = 8 + Math.random() * 30; p.swing = .8 + Math.random() * .4; }
 // groupes qui discutent sur la place, et personnes assises sur les bancs (graine à part : la ville ne change pas)
+/* ---------- −3 : les deux coéquipiers (policiers) ----------
+   Le « devant » est l'axe des piliers le plus proche du regard. Quand vous arrivez à un pilier (à moins de 1,3 m), ils passent à la
+   rangée suivante ; entre-temps, ils attendent à couvert derrière leur pilier, arme pointée vers l'avant. */
+const mates = [];
+{
+  const s0 = seed; seed = 9113;
+  for (const side of [-1, 1]) {
+    const P = makePerson(); Object.assign(P.look, { top: '#1e2a40', bot: '#1a2030', shoe: '#111114', skirt: false, longH: false, fem: false });
+    const gunM = new THREE.Mesh(new THREE.BoxGeometry(.04, .2, .07), lam(0x1a1a1a)); gunM.position.set(side > 0 ? -.03 : .03, -.66, .04); P.arms[side > 0 ? 0 : 1].add(gunM);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(.11, .115, .06, 14), lam(0x141c2c)); cap.position.set(0, 1.76, 0); P.body.add(cap);   // casquette
+    P.root.position.set(0, 0, 0); UGG[-3].add(P.root);
+    mates.push({ P, side, path: [], tgt: null, ph: 0, v: 0, face: 0 });
+  }
+  seed = s0;
+}
+const team = { axis: null, base: null, colMode: false, init: false, _d: new V3(), _q: new THREE.Quaternion() };
+function teamTargets(fx, fz) {   // fx, fz : axe « devant » ; rx, rz : à droite
+  const rx = -fz, rz = fx, along = headMap.x * fx + headMap.z * fz, lat = headMap.x * rx + headMap.z * rz;
+  const rows = PIL.filter(a => a > team.base + .6), row = rows.length ? Math.min(...rows) : Math.max(...PIL);
+  const near = PIL.reduce((a, b) => Math.abs(b - lat) < Math.abs(a - lat) ? b : a, PIL[0]), dl = Math.abs(near - lat);
+  if (dl < .8) team.colMode = true; else if (dl > 1.0) team.colMode = false;
+  let lc, rc;
+  if (team.colMode) lc = rc = near;
+  else { lc = Math.max(...PIL.filter(c => c < lat), PIL[0]); rc = Math.min(...PIL.filter(c => c > lat), PIL[PIL.length - 1]); if (lc === rc) { if (lc === PIL[0]) rc = PIL[1]; else lc = PIL[PIL.length - 2]; } }
+  const pt = (c, dlat) => { const a = row - PIL_H - .35, b = c + dlat; return [a * fx + b * rx, a * fz + b * rz]; };
+  // à couvert juste derrière le pilier (côté joueur) ; sur un même pilier, l'un à gauche et l'autre à droite
+  return team.colMode ? [pt(lc, -.5), pt(rc, .5)] : [pt(lc, .35), pt(rc, -.35)];
+}
+function updateTeam(dt) {
+  const on = ugLevel() === -3 && Math.abs(elev - lvl(-3)) < .6;
+  if (!on) { team.init = false; return; }
+  // direction du regard, dans le repère du monde
+  cam.getWorldDirection(team._d); team._d.applyQuaternion(team._q.copy(world.quaternion).invert());
+  const dx = team._d.x, dz = team._d.z;
+  let ax = team.axis;
+  const cand = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
+  if (!ax || (ax[0] !== cand[0] || ax[1] !== cand[1]) && (Math.abs(cand[0] ? dx : dz) > 1.35 * Math.abs(ax[0] ? dx : dz) || ax[0] * dx + ax[1] * dz < 0)) {
+    team.axis = ax = cand; team.base = headMap.x * ax[0] + headMap.z * ax[1] - .3;
+  }
+  const [fx, fz] = ax;
+  // arrivé à un pilier : on avance d'une rangée
+  for (const x of PIL) for (const z of PIL) if (pilOk(x, z) && Math.hypot(headMap.x - x, headMap.z - z) < 1.3) { const a = x * fx + z * fz; if (a > team.base) team.base = a; }
+  const along = headMap.x * fx + headMap.z * fz, nxt = PIL.filter(a => a > team.base + .6);
+  if (nxt.length && along > Math.min(...nxt) - 1.1) team.base = Math.min(...nxt);   // arrivé à hauteur de leur rangée de piliers (sans le toucher)
+  const T = teamTargets(fx, fz), rx = -fz, rz = fx;
+  // qui va à gauche, qui va à droite : au plus court (après un demi-tour, ils ne se croisent pas)
+  const dd = (m, t) => Math.hypot(m.P.root.position.x - t[0], m.P.root.position.z - t[1]);
+  const swap = team.init && dd(mates[0], T[1]) + dd(mates[1], T[0]) < dd(mates[0], T[0]) + dd(mates[1], T[1]) - .3;
+  if (swap) T.reverse();
+  mates.forEach((m, i) => {
+    const [tx, tz] = T[i], P = m.P, p = P.root.position; m.side = (i === 0) === !swap ? -1 : 1;
+    if (!team.init) { p.set(tx, lvl(-3), tz); m.path = []; m.tgt = [tx, tz]; }
+    else if (!m.tgt || Math.hypot(m.tgt[0] - tx, m.tgt[1] - tz) > .05) {   // nouvelle position : on contourne son pilier par l'extérieur
+      const o = m.side * .8, sx = rx * o, sz = rz * o;
+      m.path = [[p.x + sx, p.z + sz], [tx + sx, tz + sz], [tx, tz]]; m.tgt = [tx, tz];
+    }
+    let moving = false;
+    if (m.path.length) {
+      const [wx, wz] = m.path[0], ddx = wx - p.x, ddz = wz - p.z, d = Math.hypot(ddx, ddz), sp = 2.6;
+      if (d < .05) m.path.shift();
+      else { const k = Math.min(1, sp * dt / d); p.x += ddx * k; p.z += ddz * k; moving = true; m.face = Math.atan2(ddx, ddz); }
+    }
+    p.y = lvl(-3);
+    if (!moving) m.face = Math.atan2(fx, fz);
+    P.root.rotation.y += angTo(P.root.rotation.y, m.face) * Math.min(1, dt * 8);
+    // allure : course penchée en avant, arme pointée ; à l'arrêt, un peu accroupi derrière le pilier
+    m.v += ((moving ? 1 : 0) - m.v) * Math.min(1, dt * 6); m.ph += dt * 9 * m.v;
+    const sw = Math.sin(m.ph) * .55 * m.v;
+    P.legs[0].rotation.x = sw - .25 * (1 - m.v); P.legs[1].rotation.x = -sw - .1 * (1 - m.v);
+    P.knee[0].rotation.x = .35 + Math.max(0, -sw) * .8; P.knee[1].rotation.x = .3 + Math.max(0, sw) * .8;
+    P.body.rotation.x = .18 + .08 * m.v; P.root.position.y = lvl(-3) - .06 * (1 - m.v);
+    for (const k of [0, 1]) { P.arms[k].rotation.x = -1.35; P.arms[k].rotation.z = (k ? -1 : 1) * .3; P.elb[k].rotation.x = -.15; }
+  });
+  team.init = true;
+}
 const idlers = [];
 {   // commerçants derrière leur comptoir
   const s0 = seed; seed = 777;
@@ -2881,9 +2993,9 @@ function ambience() {
   const gust = .6 + .4 * Math.sin(t * .23) * Math.sin(t * .61 + 1) + .2 * Math.sin(t * 1.7);
   T(AMB.wind.g, .09 * windK * Math.max(.2, gust), .3); AMB.wind.fl.frequency.setTargetAtTime(300 + 260 * gust, t, .5);
   // sous-sols
-  T(AMB.vent.g, l === -1 ? .1 : l === -2 ? .07 : indoor ? .02 : 0);
-  for (const h of AMB.hum) T(h.g, (l === -1 ? .012 : l === -2 ? .018 : indoor ? .004 : 0) * h.k);
-  T(AMB.buzz.g, l === -1 ? .0035 : l === -2 ? .004 * (.3 + .7 * dim) * (Math.random() < .03 ? 0 : 1) : 0, .05);
+  T(AMB.vent.g, l === -1 || l === -3 ? .1 : l === -2 ? .07 : indoor ? .02 : 0);
+  for (const h of AMB.hum) T(h.g, (l === -1 || l === -3 ? .012 : l === -2 ? .018 : indoor ? .004 : 0) * h.k);
+  T(AMB.buzz.g, l === -1 || l === -3 ? .0035 : l === -2 ? .004 * (.3 + .7 * dim) * (Math.random() < .03 ? 0 : 1) : 0, .05);
   T(AMB.wet, l ? (l === -2 ? .55 : .4) : .08);
   // feu du −2 : plus fort quand on s'en approche
   let fk = 0, fb = null; const B = ugB[-2];
@@ -3014,11 +3126,11 @@ function renderStereo(headM, W, H2, fade, mono = false) {
 
 /* ---------- Logique commune : porte, limites, murs ---------- */
 const headMap = new V3(), _inv = new THREE.Matrix4();
-function insideSolid(p) { for (const s of p.y < -1 ? ugSolids[p.y < lvl(-1) - .3 ? -2 : -1] : solids) if (p.x > s.x0 + .05 && p.x < s.x1 - .05 && p.z > s.z0 + .05 && p.z < s.z1 - .05 && p.y < s.y1) return true; return false; }
+function insideSolid(p) { for (const s of p.y < -1 ? ugSolids[p.y < lvl(-2) - .3 ? -3 : p.y < lvl(-1) - .3 ? -2 : -1] : solids) if (p.x > s.x0 + .05 && p.x < s.x1 - .05 && p.z > s.z0 + .05 && p.z < s.z1 - .05 && p.y < s.y1) return true; return false; }
 function updateWorld(dt) {
   const ag = agentPts();
   updateTraffic(dt, ag); for (const c of myCars) dynSolids.push(carBox(c)); updateCarLooks(dt);
-  updatePeds(dt); updateIdlers(dt, performance.now() / 1000); updateCashier(dt); updateElevator(dt); updateFall(dt); updateGround(dt); updateFolk(dt); updateEnv(dt); waterT.offset.y += dt * 1.4;
+  updatePeds(dt); updateIdlers(dt, performance.now() / 1000); updateTeam(dt); updateCashier(dt); updateElevator(dt); updateFall(dt); updateGround(dt); updateFolk(dt); updateEnv(dt); waterT.offset.y += dt * 1.4;
   const d = Math.min(...ag.map(p => Math.hypot(p.x - SH.x0, p.z - SH.dz)));
   doorT += ((d < 2.6 ? 1 : 0) - doorT) * Math.min(1, dt * 2.5);
   const e = doorT * doorT * (3 - 2 * doorT);
@@ -4651,7 +4763,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { SHOPS, HOUSE, NAT, inNat, limG, updateLimits, calibrate, park: () => ({ gnd: +gnd.toFixed(3), turn, calOk, ahead: mode === 'xr' ? realAhead(headM) : null }), parkH, PARK, TURNS, rotWorld, calInv, updateTurn, setCal: v => { calOk = v; }, teleport, mapRoof, roofSpot, AMB, solids, peds, idlers, lock, LANES, amb: () => ({ on: AMB.on, ctx: actx && actx.state, g: AMB.on ? { city: +AMB.city.g.gain.value.toFixed(3), wind: +AMB.wind.g.gain.value.toFixed(3), vent: +AMB.vent.g.gain.value.toFixed(3), fire: +AMB.fire.g.gain.value.toFixed(3), wet: +AMB.wet.gain.value.toFixed(2), bus: +AMB.bus.gain.value.toFixed(2) } : null, next: Object.fromEntries(Object.entries(AMB.next).map(([k, v]) => [k, +(v - actx.currentTime).toFixed(1)])) }), veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { setElev, lvl, mates, team, SHOPS, HOUSE, NAT, inNat, limG, updateLimits, calibrate, park: () => ({ gnd: +gnd.toFixed(3), turn, calOk, ahead: mode === 'xr' ? realAhead(headM) : null }), parkH, PARK, TURNS, rotWorld, calInv, updateTurn, setCal: v => { calOk = v; }, teleport, mapRoof, roofSpot, AMB, solids, peds, idlers, lock, LANES, amb: () => ({ on: AMB.on, ctx: actx && actx.state, g: AMB.on ? { city: +AMB.city.g.gain.value.toFixed(3), wind: +AMB.wind.g.gain.value.toFixed(3), vent: +AMB.vent.g.gain.value.toFixed(3), fire: +AMB.fire.g.gain.value.toFixed(3), wet: +AMB.wet.gain.value.toFixed(2), bus: +AMB.bus.gain.value.toFixed(2) } : null, next: Object.fromEntries(Object.entries(AMB.next).map(([k, v]) => [k, +(v - actx.currentTime).toFixed(1)])) }), veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
