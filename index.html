@@ -92,7 +92,7 @@ li{margin:4px 0}
     <p class="small">Votre contact reçoit le lien : il l'ouvre une fois avec internet (le jeu s'enregistre sur son téléphone), puis il peut jouer sans connexion.</p>
     <button id="inst" hidden>Installer sur l'écran d'accueil</button>
   </details>
-  <p class="small" id="ver">Version 66 · son en 3D</p>
+  <p class="small" id="ver">Version 67 · passants plus vivants</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -1653,6 +1653,58 @@ ROUTES.forEach((r, i) => {
     p.t = d; world.add(p.root); peds.push(p);
   }
 });
+// téléphone dans la main droite (caché sauf pendant un appel ou un message)
+const phoneG = new THREE.BoxGeometry(.072, .145, .011), phoneM = new THREE.MeshLambertMaterial({ color: 0x1a1c20 }), screenM = new THREE.MeshBasicMaterial({ color: 0x9cc8ff });
+function givePhone(P) {
+  const g = new THREE.Group(), b = new THREE.Mesh(phoneG, phoneM), sc = new THREE.Mesh(new THREE.PlaneGeometry(.062, .125), screenM);
+  sc.position.z = .006; g.add(b, sc); g.position.set(0, -.3, .045); g.rotation.x = -.2; g.scale.setScalar(1 / P.k); g.visible = false; P.elb[1].add(g); P.phone = g;
+}
+for (const p of peds) { givePhone(p); p.yaw = null; p.act = null; p.actT = 0; p.cool = 8 + Math.random() * 30; p.swing = .8 + Math.random() * .4; }
+// groupes qui discutent sur la place, et personnes assises sur les bancs (graine à part : la ville ne change pas)
+const idlers = [];
+{
+  const s0 = seed; seed = 4242;
+  const GROUPS = [[-15.0, 19.3, 3, .55], [-14.9, 15.4, 2, .42]];
+  GROUPS.forEach(([cx, cz, n, r], gi) => {
+    for (let i = 0; i < n; i++) {
+      const a = gi * 1.3 + i * 6.283 / n + (rnd() - .5) * .4, P = makePerson();
+      P.root.position.set(cx + Math.sin(a) * r, 0, cz + Math.cos(a) * r); P.ry0 = Math.atan2(cx - P.root.position.x, cz - P.root.position.z); P.root.rotation.y = P.ry0;
+      Object.assign(P, { kind: 'talk', grp: gi, ph: rnd() * 6, gest: 0, nod: 0 }); givePhone(P); world.add(P.root); idlers.push(P);
+      solid(P.root.position.x - .2, P.root.position.x + .2, P.root.position.z - .2, P.root.position.z + .2, 1.7);
+    }
+  });
+  for (const [x, z, ry, ph] of [[-4.0, 5.8, Math.PI / 2, true], [PL.cx + .45, PL.z1 - .45, Math.PI, false]]) {
+    const P = makePerson(), fx = Math.sin(ry), fz = Math.cos(ry);
+    P.root.position.set(x + fx * .04, 0, z + fz * .04); P.root.rotation.y = ry; Object.assign(P, { kind: 'sit', ry0: ry, ph: rnd() * 6, usePhone: ph }); givePhone(P); world.add(P.root); idlers.push(P);
+  }
+  seed = s0;
+}
+const talking = [0, 0];   // qui parle dans chaque groupe
+function updateIdlers(dt, t) {
+  for (const [i, P] of idlers.entries()) {
+    const dx = headMap.x - P.root.position.x, dz = headMap.z - P.root.position.z, near = elev > -1 && elev < 1 && Math.hypot(dx, dz) < 2.6;
+    if (P.kind === 'sit') {   // assis : jambes pliées, avant-bras sur les cuisses ou téléphone en main
+      P.root.position.y = .44 - .9 * P.k; P.body.rotation.x = .06;
+      P.legs.forEach(l => { l.rotation.x = -1.45; }); P.knee.forEach(k => { k.rotation.x = 1.5; });
+      P.arms.forEach(a => { a.rotation.x = -.45; a.rotation.z = 0; }); P.elb[0].rotation.x = -.9;
+      if (P.usePhone) { P.phone.visible = true; P.elb[1].rotation.x = -1.35; P.body.rotation.x = .16 + Math.sin(t * .7 + i) * .02; }
+      else { P.elb[1].rotation.x = -.9; P.root.rotation.y = P.ry0 + Math.sin(t * .13 + i) * .4 + (near ? Math.max(-.7, Math.min(.7, angTo(P.ry0, Math.atan2(dx, dz)))) * .8 : 0); }
+      continue;
+    }
+    // en groupe : celui qui parle gesticule, les autres hochent la tête ; tout le monde se balance un peu d'un pied sur l'autre
+    const me = talking[P.grp] === i;
+    P.ph += dt; const sway = Math.sin(P.ph * .9 + i);
+    let aim = P.ry0 + sway * .06; if (near) aim += Math.max(-.9, Math.min(.9, angTo(P.ry0, Math.atan2(dx, dz)))) * .6;   // se tourne un peu vers vous
+    P.root.rotation.y += angTo(P.root.rotation.y, aim) * Math.min(1, dt * 2);
+    P.root.rotation.z = sway * .015; P.body.rotation.x = me ? .02 : .03 + Math.max(0, Math.sin(P.ph * 3.1)) * .04 * (Math.sin(P.ph * .37) > .3 ? 1 : 0);
+    P.legs[0].rotation.x = .04 + sway * .03; P.legs[1].rotation.x = -.04 - sway * .03; P.knee[0].rotation.x = .05 + Math.max(0, sway) * .12; P.knee[1].rotation.x = .05 + Math.max(0, -sway) * .12;
+    if (me) {
+      P.gest -= dt; if (P.gest <= 0) { P.gest = .6 + Math.random() * 1.2; P.gA = [-.2 - Math.random() * .6, -.1 - Math.random() * .7]; P.gE = [-.4 - Math.random() * 1.2, -.3 - Math.random() * 1.3]; }
+      for (const k of [0, 1]) { P.arms[k].rotation.x += (P.gA[k] - P.arms[k].rotation.x) * Math.min(1, dt * 5); P.elb[k].rotation.x += (P.gE[k] - P.elb[k].rotation.x) * Math.min(1, dt * 5); P.arms[k].rotation.z = (k ? -1 : 1) * .08; }
+    } else for (const k of [0, 1]) { P.arms[k].rotation.x += (-.05 - P.arms[k].rotation.x) * Math.min(1, dt * 3); P.elb[k].rotation.x += (-.25 - P.elb[k].rotation.x) * Math.min(1, dt * 3); P.arms[k].rotation.z = 0; }
+  }
+  for (const g of [0, 1]) if (Math.random() < dt / 4) { const m = idlers.map((P, i) => P.grp === g && P.kind === 'talk' ? i : -1).filter(i => i >= 0); talking[g] = m[Math.floor(Math.random() * m.length)]; }
+}
 // la caissière derrière le comptoir
 const cashier = makePerson(); cashier.look.fem = true; cashier.look.longH = true; cashier.root.position.set(11.45, 0, -7.0); cashier.root.rotation.y = -Math.PI / 2; world.add(cashier.root);
 cashier.arms[0].rotation.x = -.5; cashier.arms[1].rotation.x = -.35; solid(11.25, 11.7, -7.25, -6.75, 1.8);
@@ -1739,6 +1791,11 @@ function updatePeds(dt) {
     const bx = A[0] + dx * p.t, bz = A[1] + dz * p.t;
     let go = p.speed;
     if (p.wait > 0) { p.wait -= dt; go = 0; }
+    // de temps en temps : s'arrêter pour téléphoner, ou marcher en lisant un message
+    if (p.act) { p.actT -= dt; if (p.actT <= 0) { p.act = null; p.cool = 15 + Math.random() * 35; } }
+    else if ((p.cool -= dt) <= 0 && !onRoad(bx, bz) && p.t > 1.5 && sl - p.t > 2.5) { p.act = Math.random() < .45 ? 'call' : 'text'; p.actT = p.act === 'call' ? 6 + Math.random() * 8 : 5 + Math.random() * 6; }
+    else if (p.cool <= 0) p.cool = 2;
+    if (p.act === 'call') go = 0; else if (p.act === 'text') go *= .7;
     // au bord du trottoir : attendre qu'aucune voiture n'arrive
     const nxp = bx + dx * .8, nzp = bz + dz * .8;
     if (go && !onRoad(bx, bz) && onRoad(nxp, nzp)) for (const c of cars) {
@@ -1747,12 +1804,17 @@ function updatePeds(dt) {
       if (ahead > -c.hl && ahead < 3 + c.v * 1.6 && Math.abs(lat) < 3) go = 0;
     }
     // évitement : décalage latéral le plus proche de la trajectoire qui soit libre
+    // vous êtes devant, sur son chemin : s'écarter tôt (vers le côté libre le plus proche) et ralentir un peu
+    const ha = (headMap.x - bx) * dx + (headMap.z - bz) * dz, hl = (headMap.x - bx) * nx + (headMap.z - bz) * nz, youAhead = elev > -1 && elev < 1 && ha > 0 && ha < 4 && Math.abs(hl - p.off) < 1.1;
+    if (youAhead && ha < 2.2) go *= .75;
     if (go) {
       let best = null;
       for (const o of [p.off, 0, .35, -.35, .7, -.7, 1, -1].sort((a, b) => (Math.abs(a) + .6 * Math.abs(a - p.off)) - (Math.abs(b) + .6 * Math.abs(b - p.off)))) {
+        if (youAhead && Math.abs(o - hl) < .9) continue;
         if (!blocked(p, bx + dx * .45 + nx * o, bz + dz * .45 + nz * o, p) && !blocked(p, bx + dx * .9 + nx * o, bz + dz * .9 + nz * o, p)) { best = o; break; }
       }
-      if (best === null) go = 0; else p.off += Math.max(-dt, Math.min(dt, best - p.off));
+      if (best === null && youAhead) { for (const o of [p.off, 0, .35, -.35, .7, -.7]) if (!blocked(p, bx + dx * .45 + nx * o, bz + dz * .45 + nz * o, p)) { best = o; break; } }
+      if (best === null) go = 0; else p.off += Math.max(-dt * 1.2, Math.min(dt * 1.2, best - p.off));
     }
     p.v += Math.max(-4 * dt, Math.min(2 * dt, go - p.v));
     p.t += p.v * dt;
@@ -1761,14 +1823,25 @@ function updatePeds(dt) {
       if (Bp[2]) { p.wait = Bp[2]; p.t = 0; }
       if (p.seg >= r.length - 1) { p.seg = 0; p.t = 0; p.off = 0; }
     }
-    const x = bx + nx * p.off, z = bz + nz * p.off;
+    const x = bx + nx * p.off, z = bz + nz * p.off, ox = p.root.position.x, oz = p.root.position.z;
     p.root.position.set(x, 0, z);
-    if (p.v > .05) p.root.rotation.y = Math.atan2(dx, dz);
-    // marche : jambes et bras en opposition, léger rebond
-    p.ph += p.v * dt * 4.6 / p.k;
-    const a = Math.min(1, p.v / 1.1), sw = Math.sin(p.ph) * .55 * a;
-    p.legs[0].rotation.x = sw; p.legs[1].rotation.x = -sw; p.arms[0].rotation.x = -sw * .7; p.arms[1].rotation.x = sw * .7; bendJoints(p, a);
-    p.body.position.y = Math.abs(Math.cos(p.ph)) * .035 * a;
+    // cap : suit la direction réellement prise, en tournant progressivement (virages et écarts arrondis)
+    const mv = Math.hypot(x - ox, z - oz), want = mv > .002 && mv < .5 ? Math.atan2(x - ox, z - oz) : Math.atan2(dx, dz);
+    if (p.yaw === null) p.yaw = want;
+    if (p.v > .05 || p.act) p.yaw += angTo(p.yaw, p.act === 'call' ? want + .5 : want) * Math.min(1, dt * 5);
+    p.root.rotation.y = p.yaw;
+    // marche : pas plus longs quand on va vite, bassin qui se balance, épaules en contre-rotation, rebond à chaque pas
+    p.ph += p.v * dt * (3.6 + p.v * .9) / p.k;
+    const a = Math.min(1, p.v / 1.1), sp = Math.sin(p.ph), sw = sp * (.42 + .1 * p.v) * a;
+    p.legs[0].rotation.x = sw; p.legs[1].rotation.x = -sw;
+    p.arms[0].rotation.x = -sw * .65 * p.swing; p.arms[1].rotation.x = sw * .65 * p.swing; p.arms[0].rotation.z = .06 * a; p.arms[1].rotation.z = -.06 * a; bendJoints(p, a);
+    p.body.position.y = (Math.abs(Math.cos(p.ph)) - .5) * .045 * a; p.body.rotation.y = -sp * .07 * a; p.root.rotation.z = Math.cos(p.ph) * .022 * a;
+    p.body.rotation.x = .035 * a;
+    // téléphone : à l'oreille (arrêté, se balance d'un pied sur l'autre), ou tenu devant soi en marchant, tête penchée
+    const ph = p.act; p.phone.visible = !!ph;
+    p.arms[1].rotation.y = 0;
+    if (ph === 'call') { const t = performance.now() / 1000 + p.ph; p.arms[1].rotation.set(-1.3, -.8, -.1); p.elb[1].rotation.x = -2.6; p.phone.rotation.set(0, -1.2, 0); p.arms[0].rotation.x = -.1 + Math.sin(t * .8) * .15; p.elb[0].rotation.x = -.3 - Math.max(0, Math.sin(t * .8)) * .6; p.body.rotation.x = .02; p.root.rotation.z = Math.sin(t * .9) * .015; }
+    else if (ph === 'text') { p.arms[1].rotation.set(-.2, -.8, .1); p.elb[1].rotation.x = -1.0; p.phone.rotation.set(-1.1, 0, 0); p.body.rotation.x = .1; }
   }
 }
 const agentPts = () => [...(elev < -1 ? [] : [headMap]), ...peds.map(p => p.root.position), ...myCars.flatMap(c => { const [fx, fz] = carFwd(c.rotation.y); return [c.position, new V3(c.position.x + fx * c.hl, 0, c.position.z + fz * c.hl), new V3(c.position.x - fx * c.hl, 0, c.position.z - fz * c.hl)]; })];
@@ -2143,7 +2216,7 @@ function insideSolid(p) { for (const s of p.y < -1 ? ugSolids[p.y < lvl(-1) - .3
 function updateWorld(dt) {
   const ag = agentPts();
   updateTraffic(dt, ag); for (const c of myCars) dynSolids.push(carBox(c));
-  updatePeds(dt); updateCashier(dt); updateElevator(dt); updateFall(dt); updateFolk(dt); updateEnv(dt); waterT.offset.y += dt * 1.4;
+  updatePeds(dt); updateIdlers(dt, performance.now() / 1000); updateCashier(dt); updateElevator(dt); updateFall(dt); updateFolk(dt); updateEnv(dt); waterT.offset.y += dt * 1.4;
   const d = Math.min(...ag.map(p => Math.hypot(p.x - SH.x0, p.z - SH.dz)));
   doorT += ((d < 2.6 ? 1 : 0) - doorT) * Math.min(1, dt * 2.5);
   const e = doorT * doorT * (3 - 2 * doorT);
@@ -3626,7 +3699,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { AMB, amb: () => ({ on: AMB.on, ctx: actx && actx.state, g: AMB.on ? { city: +AMB.city.g.gain.value.toFixed(3), wind: +AMB.wind.g.gain.value.toFixed(3), vent: +AMB.vent.g.gain.value.toFixed(3), fire: +AMB.fire.g.gain.value.toFixed(3), wet: +AMB.wet.gain.value.toFixed(2), bus: +AMB.bus.gain.value.toFixed(2) } : null, next: Object.fromEntries(Object.entries(AMB.next).map(([k, v]) => [k, +(v - actx.currentTime).toFixed(1)])) }), veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { AMB, solids, peds, idlers, amb: () => ({ on: AMB.on, ctx: actx && actx.state, g: AMB.on ? { city: +AMB.city.g.gain.value.toFixed(3), wind: +AMB.wind.g.gain.value.toFixed(3), vent: +AMB.vent.g.gain.value.toFixed(3), fire: +AMB.fire.g.gain.value.toFixed(3), wet: +AMB.wet.gain.value.toFixed(2), bus: +AMB.bus.gain.value.toFixed(2) } : null, next: Object.fromEntries(Object.entries(AMB.next).map(([k, v]) => [k, +(v - actx.currentTime).toFixed(1)])) }), veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
