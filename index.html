@@ -54,7 +54,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la ville…</p>
 <main id="menu">
   <h1>Quartier <span>VR</span></h1>
-  <p class="small" id="ver">Version 76 · étage −3 : salle des piliers et deux coéquipiers</p>
+  <p class="small" id="ver">Version 77 · arbres hauts (on passe dessous), parcours aérien étroit sans garde-corps</p>
   <p class="lead">Un carrefour de 25 × 25 m à parcourir à pied, téléphone dans le casque : trois immeubles à deux étages, une tour de dix étages, deux ruelles pavées, des voitures qui circulent, des passants et une épicerie au rez-de-chaussée où l'on peut entrer.</p>
   <button id="go" class="primary" disabled>Entrer en VR – marcher pour de vrai</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -1645,13 +1645,14 @@ const PTREES = [], TURNS = [{ x: 0, z: -11.6 }, { x: 0, z: -35.0 }], TURN_R = .9
     placed.push([x, z]); const y = natH(x, z) - .05, s = .8 + wr() * .55, kind = wr();
     if (kind < .14 && nP < 10) { nP++; TREES.push({ x, z, s: s * .9, ry: wr() * 6, y }); PTREES.push([x, z]); }
     else if (kind < .42) {   // sapin
-      put(new THREE.CylinderGeometry(.1 * s, .18 * s, 2 * s, 7).translate(x, y + s, z), barkN); const fm = firM[Math.floor(wr() * 3)];
-      for (let k = 0; k < 4; k++) put(new THREE.ConeGeometry((1.7 - k * .35) * s, 1.9 * s, 9).rotateY(wr() * 3).translate(x, y + (1.4 + k * 1.15) * s, z), fm);
+      // tronc nu jusqu'à 2,4 m : on passe debout sous les branches
+      put(new THREE.CylinderGeometry(.1 * s, .18 * s, 2.6 + s, 7).translate(x, y + (2.6 + s) / 2, z), barkN); const fm = firM[Math.floor(wr() * 3)];
+      for (let k = 0; k < 4; k++) put(new THREE.ConeGeometry((1.5 - k * .3) * s, 1.7 * s, 9).rotateY(wr() * 3).translate(x, y + 2.4 + .85 * s + k * 1.0 * s, z), fm);
     } else {   // feuillu (parfois un bouleau)
-      const birch = wr() < .25, h = (2.6 + wr() * 1.2) * s; put(new THREE.CylinderGeometry(.1 * s, .17 * s, h, 8).translate(x, y + h / 2, z), birch ? barkB : barkN);
+      const birch = wr() < .25, h = Math.max(3.0, (2.6 + wr() * 1.2) * s); put(new THREE.CylinderGeometry(.1 * s, .17 * s, h, 8).translate(x, y + h / 2, z), birch ? barkB : barkN);
       for (let k = 0; k < 3; k++) { const a = k * 2.1 + wr(), t = .6 + wr() * .3, l = 1.2 * s; put(new THREE.CylinderGeometry(.03 * s, .07 * s, l, 6).rotateZ(t).rotateY(a).translate(x + Math.cos(a) * Math.sin(t) * l / 2 * -1, y + h * .8 + Math.cos(t) * l / 2, z + Math.sin(a) * Math.sin(t) * l / 2), birch ? barkB : barkN); }
       const lm = leaf[Math.floor(wr() * 4)];
-      for (let k = 0; k < 7; k++) { const a = k * .9 + wr(), r = k ? (.7 + wr() * .5) * s : 0, sc = (.85 + wr() * .5) * s; put(nblobs[k % 4].clone().scale(sc * 1.1, sc, sc * 1.1).translate(x + Math.cos(a) * r, y + h + (.3 + wr() * .7) * s - (k ? .3 : -.2), z + Math.sin(a) * r), lm); }
+      for (let k = 0; k < 7; k++) { const a = k * .9 + wr(), r = k ? (.7 + wr() * .5) * s : 0, sc = (.85 + wr() * .5) * s; const yc = Math.max(y + h + (.3 + wr() * .7) * s - (k ? .3 : -.2), y + 2.4 + sc * 1.05); put(nblobs[k % 4].clone().scale(sc * 1.1, sc, sc * 1.1).translate(x + Math.cos(a) * r, yc, z + Math.sin(a) * r), lm); }
     }
     solids.push({ x0: x - .25, x1: x + .25, z0: z - .25, z1: z + .25, y1: y + 5 });
   }
@@ -2406,7 +2407,11 @@ new GLTFLoader().loadAsync('arbres_v1.glb').then(gl => {
     }
   });
   for (const o of gl.scene.children) if (/^platane_\d$/.test(o.name)) V.push(o);
-  TREES.forEach((t, i) => { const o = V[i % V.length].clone(); o.position.set(t.x, t.y || 0, t.z); o.rotation.y = t.ry; o.scale.multiplyScalar(t.s); world.add(o); });
+  // bas du feuillage de chaque modèle : on agrandit l'arbre si besoin, pour passer debout dessous (feuilles à 2,35 m au moins)
+  const leafLow = V.map(v => { let mn = 99; v.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(v.matrixWorld).invert();
+    v.traverse(m => { if (m.isMesh && m.material.alphaTest > 0) { m.geometry.computeBoundingBox(); const bb = m.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)); mn = Math.min(mn, bb.min.y); } });
+    return mn * v.scale.y; });
+  TREES.forEach((t, i) => { const k = i % V.length, o = V[k].clone(); o.position.set(t.x, t.y || 0, t.z); o.rotation.y = t.ry; o.scale.multiplyScalar(Math.max(t.s, 2.35 / leafLow[k])); world.add(o); });
 }).catch(e => console.info('Arbres non chargés :', e.message));
 // --- habitants modélisés dans Blender (personnages_v2.glb) : visage détaillé, coiffures, barbe, lunettes, t-shirt ou veste, ceinture, sac,
 // coudes et genoux articulés, ombre douce des creux (couleurs de sommets) ; remplacent les silhouettes simples dès le chargement
@@ -3749,15 +3754,15 @@ const inCabXZ = (x, z) => x > SHAFT.c0 && x < SHAFT.c1 && z > SHAFT.c0 && z < SH
 const inTowerXZ = (x, z, m = 0) => x > TW.x0 + m && x < TW.x1 - m && z > TW.z0 + m && z < TW.z1 - m;
 /* ---------- Parcours des toits : du toit de la tour aux autres immeubles, par des poutres de 50 cm et des passerelles ----------
    Chaque plateforme est à sa propre hauteur (de 30 cm à 5 m d'écart avec la précédente), portée par un pylône en treillis posé
-   sur le toit en dessous. Petits écarts : poutre en pente douce ; grands écarts : passerelle de 1,2 m avec garde-corps et escalier.
+   sur le toit en dessous. Petits écarts : poutre en pente douce ; grands écarts : passerelle de 50 cm avec escalier, sans garde-corps.
    Groupe à part (hors éclairage précalculé). On y monte par un escalier sur le toit de la tour ; on en tombe si l'on sort du tracé. */
-const HB = RT + 1.3, BW = .5, PW = 1.2;                           // dessus du palier de départ (au-dessus du garde-corps) ; largeurs
+const HB = RT + 1.3, BW = .5, PW = .5, PH = .5;   // PH : demi-côté des plateformes (1 × 1 m) ; dessus du palier de départ (au-dessus du garde-corps) ; largeurs
 const CRS = {
-  stair: { x0: -7.0, x1: -6.0, z0: -8.9, z1: -6.3 },               // escalier sur le toit de la tour (monte vers le sud)
-  land: { x0: -7.3, x1: -5.7, z0: -6.3, z1: -4.3, y: HB },         // palier de départ, au ras du garde-corps sud
+  stair: { x0: -6.85, x1: -6.15, z0: -8.9, z1: -6.3 },               // escalier sur le toit de la tour (monte vers le sud)
+  land: { x0: -6.85, x1: -6.15, z0: -6.3, z1: -4.3, y: HB },         // palier de départ, au ras du garde-corps sud
   // [x, z, hauteur par rapport au palier]
   plats: [[-6.5, 5.95, -2.0], [-6.5, 11.05, -2.4], [5.95, 11.05, -7.3], [11.05, 11.05, -6.5], [11.05, 6.0, -6.2], [11.05, -5.6, -3.0], [5.95, -5.6, -2.5]]
-    .map(([x, z, dy]) => ({ x, z, y: HB + dy, x0: x - 1, x1: x + 1, z0: z - 1, z1: z + 1 })),
+    .map(([x, z, dy]) => ({ x, z, y: HB + dy, x0: x - PH, x1: x + PH, z0: z - PH, z1: z + PH })),
   beams: [],
 };
 { // tronçons : palier → plateformes, et retour au palier
@@ -3812,7 +3817,7 @@ const courseG = new THREE.Group(); world.add(courseG);
       for (let k = 1.6; k < L - 1.6; k += 1) slab(at(ext[0] + k), at(ext[0] + k + .12), BW - .46, .005, white);
       continue;
     }
-    // passerelle : tablier en caillebotis, escalier au milieu, limons, garde-corps (main courante, lisse, plinthe) des deux côtés
+    // passerelle : tablier en caillebotis, escalier au milieu, limons (pas de garde-corps)
     const dir = Math.sign(s.ub - s.ua), uS = s.ua + (s.ub - s.ua) * s.t0, uE = s.ua + (s.ub - s.ua) * s.t1;
     const flat = (u0, u1, y) => { if (Math.abs(u1 - u0) > .01) slab(P3(s, Math.min(u0, u1), y), P3(s, Math.max(u0, u1), y), PW, .08, grate); };
     flat(ext[s.ua < s.ub ? 0 : 1], uS, s.ya); flat(uE, ext[s.ua < s.ub ? 1 : 0], s.yb);
@@ -3820,9 +3825,9 @@ const courseG = new THREE.Group(); world.add(courseG);
     for (let k = 0; k < nS; k++) {   // marches : la hauteur de chaque marche suit la ligne de marche à son milieu
       const u0 = uS + k * du, y = s.ya + dyS * (k + (dyS > 0 ? 1 : 0));
       const a = P3(s, Math.min(u0, u0 + du), y), b = P3(s, Math.max(u0, u0 + du), y);
-      slab(a, b, PW - .1, .05, grate);
+      slab(a, b, PW, .05, grate);
       const nose = (dyS > 0) === (du > 0) ? u0 : u0 + du;   // nez de marche jaune, du côté où l'on monte
-      slab(P3(s, Math.min(nose, nose + .05 * Math.sign(du) * ((dyS > 0) === (du > 0) ? 1 : -1)), y + .004), P3(s, Math.max(nose, nose + .05 * Math.sign(du) * ((dyS > 0) === (du > 0) ? 1 : -1)), y + .004), PW - .1, .006, yel);
+      slab(P3(s, Math.min(nose, nose + .05 * Math.sign(du) * ((dyS > 0) === (du > 0) ? 1 : -1)), y + .004), P3(s, Math.max(nose, nose + .05 * Math.sign(du) * ((dyS > 0) === (du > 0) ? 1 : -1)), y + .004), PW, .006, yel);
     }
     const line = (u, o, h) => P3(s, u, segY(s, u) + h, o);
     const pts = []; for (const u of [ext[0], uS, uE, ext[1]].sort((p, q) => p - q)) pts.push(u);
@@ -3830,20 +3835,16 @@ const courseG = new THREE.Group(); world.add(courseG);
       for (let j = 0; j + 1 < pts.length; j++) {
         const u0 = pts[j], u1 = pts[j + 1]; if (u1 - u0 < .01) continue;
         slab(line(u0, o, -.02), line(u1, o, -.02), .05, .22, steel);                      // limon
-        rod(line(u0, o, 1.0), line(u1, o, 1.0), .025, rail); rod(line(u0, o, .5), line(u1, o, .5), .015, rail);   // main courante, lisse
-        slab(line(u0, o, .12), line(u1, o, .12), .012, .1, yel);                           // plinthe
       }
-      const L = ext[1] - ext[0], nP = Math.max(2, Math.round(L / 1.5));
-      for (let k = 0; k <= nP; k++) { const u = ext[0] + L * k / nP; rod(line(u, o, -.02), line(u, o, 1.0), .022, rail); }
     }
     // poutres porteuses sous le tablier (de chaque côté)
-    for (const o of [-PW / 2 + .15, PW / 2 - .15]) for (let j = 0; j + 1 < pts.length; j++) { const u0 = pts[j], u1 = pts[j + 1]; if (u1 - u0 > .01) slab(line(u0, o, -.08), line(u1, o, -.08), .12, .2, steel); }
+    for (const o of [-PW / 2 + .1, PW / 2 - .1]) for (let j = 0; j + 1 < pts.length; j++) { const u0 = pts[j], u1 = pts[j + 1]; if (u1 - u0 > .01) slab(line(u0, o, -.08), line(u1, o, -.08), .12, .2, steel); }
   }
   // plateformes sur pylônes en treillis, posées sur le toit de l'immeuble en dessous
   for (const p of CRS.plats) {
-    const Y = p.y, base = Math.max(...roofs.filter(r => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1).map(r => r.y1), 0), top = Y - .12, a = .8;
+    const Y = p.y, base = Math.max(...roofs.filter(r => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1).map(r => r.y1), 0), top = Y - .12, a = .35;
     bx(p.x0, p.x1, Y - .12, Y, p.z0, p.z1, grate);
-    for (let k = 0; k < 9; k++) bx(p.x0 + .1 + k * .2, p.x0 + .12 + k * .2, Y, Y + .004, p.z0 + .05, p.z1 - .05, dark);
+    for (let k = 0; k < 4; k++) bx(p.x0 + .1 + k * .2, p.x0 + .12 + k * .2, Y, Y + .004, p.z0 + .05, p.z1 - .05, dark);
     bx(p.x0, p.x1, Y, Y + .006, p.z0, p.z0 + .06, yel); bx(p.x0, p.x1, Y, Y + .006, p.z1 - .06, p.z1, yel); bx(p.x0, p.x0 + .06, Y, Y + .006, p.z0, p.z1, yel); bx(p.x1 - .06, p.x1, Y, Y + .006, p.z0, p.z1, yel);
     const C = [[-a, -a], [a, -a], [a, a], [-a, a]];
     for (const [cx, cz] of C) { rod(new V3(p.x + cx, base, p.z + cz), new V3(p.x + cx, top, p.z + cz), .07, steel, 8); bx(p.x + cx - .2, p.x + cx + .2, base, base + .05, p.z + cz - .2, p.z + cz + .2, dark); }
@@ -3859,14 +3860,10 @@ const courseG = new THREE.Group(); world.add(courseG);
   // escalier (marches en caillebotis, limons, rampes) et palier sur poteaux
   const st = CRS.stair, nS = 7;
   for (let i = 0; i < nS; i++) { const z = st.z0 + (i + .5) * (st.z1 - st.z0) / nS, y = RT + (i + 1) * (HB - RT) / (nS + .3); bx(st.x0 + .06, st.x1 - .06, y - .04, y, z - .19, z + .19, grate); }
-  for (const x of [st.x0 + .03, st.x1 - .03]) {
-    rod(new V3(x, RT, st.z0 - .1), new V3(x, HB - .05, st.z1), .04, dark);
-    rod(new V3(x, RT + 1, st.z0 - .1), new V3(x, HB + .95, st.z1), .025, rail); rod(new V3(x, RT, st.z0 - .05), new V3(x, RT + 1, st.z0 - .05), .025, rail);
-  }
+  for (const x of [st.x0 + .03, st.x1 - .03]) rod(new V3(x, RT, st.z0 - .1), new V3(x, HB - .05, st.z1), .04, dark);
   const L0 = CRS.land;
   bx(L0.x0, L0.x1, HB - .12, HB, L0.z0, L0.z1, grate);
   for (const [x, z] of [[L0.x0 + .1, L0.z0 + .1], [L0.x1 - .1, L0.z0 + .1], [L0.x0 + .1, L0.z1 - .3], [L0.x1 - .1, L0.z1 - .3]]) rod(new V3(x, RT, z), new V3(x, HB - .12, z), .05, dark);
-  for (const x of [L0.x0 + .03]) { rod(new V3(x, HB, L0.z0), new V3(x, HB + 1, L0.z0), .025, rail); }
   bx(L0.x0, L0.x1, HB, HB + .006, L0.z1 - .06, L0.z1, yel);
   // panneau au pied de l'escalier
   const sg = new THREE.Mesh(new THREE.PlaneGeometry(1.3, .4), tmat(signTex('PARCOURS DES TOITS', '#b4532f', '#ffffff', 1024, 300, 'bold 92px system-ui, sans-serif')));
