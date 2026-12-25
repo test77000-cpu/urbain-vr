@@ -1,7 +1,7 @@
 """Remplace, dans un sous-sol déjà calculé, les images des tags et de la fresque (écrits à la main par sous_sols_textures.py),
 sans refaire l'éclairage : la géométrie et les UV ne changent pas.
 
-  python remplacer_tags.py ../sous_sol_m2_v2.glb ../sous_sol_m2_v5.glb
+  python remplacer_tags.py ../sous_sol_m2_v2.glb ../sous_sol_m2_v6.glb
 """
 import sys, os, io, json, struct
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

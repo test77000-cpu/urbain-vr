@@ -573,6 +573,18 @@ def fresque(G, w=2048, h=512):
     im = peindre(im, tr, (20, 10, 30), e + 22 * k, R, pression=.55)
     im = peindre(im, tr, (255, 200, 40), e, R, coulures=10, pression=.45)
     im = peindre(im, [[(x - e * .2, y - e * .22) for (x, y) in t[:max(2, len(t) // 2)]] for t in R.sample(tr, len(tr) // 3)], (255, 255, 255, 140), e * .15, R, bombe=False, pression=.5)
+    # vieillie : couleurs passées, poussière déposée, coulures de crasse, peinture écaillée par endroits
+    a = np.array(im).astype(np.float32); c = a[..., :3]
+    lum = c @ np.array([.3, .59, .11], np.float32)
+    c[:] = c * .68 + lum[..., None] * .32                                             # couleurs délavées
+    big = G.noise(w, 40)[:h, :w]; fin = G.noise(w, 3)[:h, :w]
+    dust = np.clip(.3 + .12 * big + .06 * fin, .12, .55)[..., None]                   # voile de poussière grise
+    c[:] = c * (1 - dust) + np.array([128, 120, 104], np.float32) * dust
+    st = np.array(Image.fromarray(((G.noise(w, 10)[:h // 6, :w] * .5 + .5).clip(0, 1) * 255).astype(np.uint8)).resize((w, h), Image.BILINEAR)) / 255.
+    c[:] *= (1 - .18 * np.clip(st - .5, 0, 1) * 2)[..., None]                        # traînées de crasse qui descendent
+    c[:] *= (.82 + .1 * fin)[..., None]
+    a[..., 3] *= np.clip(1 - np.clip(G.noise(w, 6)[:h, :w] - 1.7, 0, 1) * 2, .15, 1)   # écailles : le mur réapparaît
+    im = Image.fromarray(rgb(a))
     a = np.array(im).astype(np.float32)
     edge = np.ones((h, w)); edge[:, :40] = np.linspace(0, 1, 40); edge[:, -40:] = np.linspace(1, 0, 40)
     a[..., 3] *= edge * np.clip(G.noise(w, 4)[:h, :w] * .1 + .97, 0, 1)
