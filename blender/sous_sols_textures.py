@@ -393,44 +393,144 @@ WORDS = ['ZONE', 'KAOS', 'NOX', 'RATS', 'SKUM', 'NO FUTUR', 'VANDAL', 'LOST', 'D
 TAGCOLS = [(230, 57, 70), (46, 196, 182), (244, 211, 94), (255, 107, 214), (123, 209, 58), (250, 250, 250), (58, 134, 255), (255, 140, 26), (170, 90, 255), (255, 60, 40)]
 
 
+# --- tags écrits à la main : chaque lettre est un tracé (squelette) repris à main levée avec une bombe ou un marqueur ---
+_O = [(.5 + .5 * math.cos(a / 12 * 2 * math.pi - math.pi / 2), .5 + .5 * math.sin(a / 12 * 2 * math.pi - math.pi / 2)) for a in range(13)]
+LETTRES = {   # traits dans une case 0..1 (x vers la droite, y vers le bas), largeur relative
+    'A': (.85, [[(0, 1), (.5, 0), (1, 1)], [(.18, .62), (.82, .62)]]),
+    'B': (.75, [[(0, 1), (0, 0), (.65, 0), (.9, .14), (.8, .38), (0, .48)], [(0, .48), (.75, .5), (1, .72), (.8, .97), (0, 1)]]),
+    'C': (.78, [[(.98, .16), (.62, 0), (.22, .06), (0, .5), (.2, .94), (.62, 1), (.98, .84)]]),
+    'D': (.8, [[(0, 0), (0, 1), (.55, 1), (.95, .7), (1, .35), (.6, 0), (0, 0)]]),
+    'E': (.7, [[(1, 0), (0, 0), (0, 1), (1, 1)], [(0, .5), (.75, .5)]]),
+    'F': (.68, [[(1, 0), (0, 0), (0, 1)], [(0, .48), (.72, .48)]]),
+    'G': (.82, [[(.98, .16), (.62, 0), (.22, .06), (0, .5), (.2, .94), (.62, 1), (1, .8), (1, .56), (.55, .56)]]),
+    'H': (.8, [[(0, 0), (0, 1)], [(1, 0), (1, 1)], [(0, .5), (1, .5)]]),
+    'I': (.4, [[(.5, 0), (.5, 1)]]),
+    'J': (.65, [[(.95, 0), (.95, .72), (.62, 1), (.25, .96), (0, .74)]]),
+    'K': (.78, [[(0, 0), (0, 1)], [(1, 0), (0, .56)], [(.3, .38), (1, 1)]]),
+    'L': (.62, [[(0, 0), (0, 1), (.95, 1)]]),
+    'M': (1.05, [[(0, 1), (.05, 0), (.5, .62), (.95, 0), (1, 1)]]),
+    'N': (.82, [[(0, 1), (0, 0), (1, 1), (1, 0)]]),
+    'O': (.85, [_O]),
+    'P': (.72, [[(0, 1), (0, 0), (.7, 0), (1, .25), (.7, .5), (0, .5)]]),
+    'R': (.76, [[(0, 1), (0, 0), (.7, 0), (1, .25), (.7, .5), (0, .5)], [(.38, .5), (1, 1)]]),
+    'S': (.72, [[(.98, .12), (.6, 0), (.15, .06), (.05, .3), (.5, .5), (.95, .7), (.86, .95), (.4, 1), (0, .86)]]),
+    'T': (.8, [[(0, 0), (1, 0)], [(.5, 0), (.5, 1)]]),
+    'U': (.8, [[(0, 0), (0, .7), (.3, 1), (.7, 1), (1, .7), (1, 0)]]),
+    'V': (.82, [[(0, 0), (.5, 1), (1, 0)]]),
+    'W': (1.1, [[(0, 0), (.25, 1), (.5, .38), (.75, 1), (1, 0)]]),
+    'X': (.8, [[(0, 0), (1, 1)], [(1, 0), (0, 1)]]),
+    'Y': (.8, [[(0, 0), (.5, .5), (1, 0)], [(.5, .5), (.5, 1)]]),
+    'Z': (.78, [[(0, 0), (1, 0), (0, 1), (1, 1)]]),
+    '-': (.5, [[(.05, .52), (.95, .5)]]),
+    "'": (.15, [[(.5, 0), (.4, .25)]]),
+}
+LETTRES['É'] = (LETTRES['E'][0], LETTRES['E'][1] + [[(.35, -.12), (.7, -.3)]])
+
+
+def _lisse(P, n=10):
+    """courbe de Catmull-Rom passant par les points (trait de main, sans angle vif)"""
+    if len(P) < 3: return [(P[0][0] + (P[1][0] - P[0][0]) * t / n, P[0][1] + (P[1][1] - P[0][1]) * t / n) for t in range(n + 1)]
+    Q = [P[0]] + P + [P[-1]]; out = []
+    for i in range(1, len(Q) - 2):
+        p0, p1, p2, p3 = Q[i - 1], Q[i], Q[i + 1], Q[i + 2]
+        for k in range(n):
+            t = k / n; t2, t3 = t * t, t * t * t
+            out.append(tuple(.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3) for j in (0, 1)))
+    out.append(P[-1]); return out
+
+
+def traits_main(R, mot, x0, y0, hauteur, penche=.25, jeu=1.0, lie=False):
+    """lettres d'un mot écrit à la main : chaque lettre penchée, tournée, décalée et de taille un peu différente ;
+    renvoie des traits (listes de points) en pixels et la largeur totale. lie=True : lettres attachées (signature)"""
+    traits, x = [], x0
+    for c in mot.upper():
+        if c == ' ': x += hauteur * .45; continue
+        lw, S = LETTRES.get(c, LETTRES['X'])
+        h = hauteur * R.uniform(.86, 1.14) * jeu + hauteur * (1 - jeu); w = h * lw * R.uniform(.85, 1.1)
+        rot = R.uniform(-.14, .14) * jeu; by = y0 + R.uniform(-.09, .09) * hauteur * jeu; cr, sr = math.cos(rot), math.sin(rot)
+        for s in S:
+            pts = []
+            for (u, v) in s:
+                u += R.uniform(-.06, .06) * jeu; v += R.uniform(-.05, .05) * jeu
+                px, py = (u - .5) * w, (v - .5) * h
+                px += -py * penche   # penché vers la droite
+                pts.append((x + w / 2 + px * cr - py * sr, by + px * sr + py * cr))
+            if lie and traits and s is S[0]: pts = [traits[-1][-1]] + pts   # la plume ne se lève pas
+            traits.append(pts)
+        x += w + hauteur * R.uniform(.08, .2)
+    return traits, x - x0
+
+
+def peindre(im, traits, couleur, epaisseur, R, bombe=True, coulures=0, pression=.25):
+    """passe les traits au pinceau rond (épaisseur qui varie avec la pression) ; bombe : halo de peinture pulvérisée"""
+    w, h = im.size; lay = Image.new('L', (w, h), 0); d = ImageDraw.Draw(lay)
+    bas = []
+    for t in traits:
+        P0 = _lisse(t, 12); ph = R.uniform(0, 6); P = [P0[0]]
+        for q in P0[1:]:   # points rapprochés (pas plus d'un tiers d'épaisseur) : trait continu
+            dx, dy = q[0] - P[-1][0], q[1] - P[-1][1]; n = max(1, int(math.hypot(dx, dy) / max(1., epaisseur * .15)))
+            P += [(P[-1][0] + dx * k / n, P[-1][1] + dy * k / n) for k in range(1, n + 1)]
+        for i, (x, y) in enumerate(P):
+            f = i / max(1, len(P) - 1); r = epaisseur / 2 * (1 + pression * math.sin(f * 7 + ph)) * (1 - .35 * pression * max(0, 1 - min(f, 1 - f) * 12))
+            d.ellipse([x - r, y - r, x + r, y + r], fill=255)
+        bas.append(max(P, key=lambda p: p[1]))
+        bas += R.sample(P, min(len(P), 2))
+    a = np.asarray(lay).astype(np.float32) / 255
+    if bombe:   # bord flou et brume de peinture autour du trait, quelques gouttelettes
+        halo = np.asarray(lay.filter(ImageFilter.GaussianBlur(epaisseur * .45))).astype(np.float32) / 255
+        a = np.maximum(np.asarray(lay.filter(ImageFilter.GaussianBlur(max(.8, epaisseur * .06)))).astype(np.float32) / 255, halo * .35)
+        sp = (np.random.default_rng(R.randrange(1 << 30)).random((h, w)) < .012 * halo) * .8
+        a = np.maximum(a, sp)
+    drip = Image.new('L', (w, h), 0); dd = ImageDraw.Draw(drip)
+    for (x, y) in R.sample(bas, min(coulures, len(bas))):   # coulures : la peinture en trop descend
+        L = R.uniform(.5, 3.5) * epaisseur; ww = max(1.5, epaisseur * R.uniform(.12, .22))
+        dd.line([(x, y), (x + R.uniform(-1, 1), y + L)], fill=255, width=int(ww)); dd.ellipse([x - ww * .8, y + L - ww * .8, x + ww * .8, y + L + ww * .8], fill=255)
+    a = np.maximum(a, np.asarray(drip.filter(ImageFilter.GaussianBlur(.7))).astype(np.float32) / 255)
+    col = Image.new('RGBA', (w, h), tuple(couleur[:3]) + (255,)); col.putalpha(Image.fromarray((np.clip(a, 0, 1) * (couleur[3] if len(couleur) > 3 else 255)).astype(np.uint8)))
+    return Image.alpha_composite(im, col)
+
+
+def _cadre(traits, w, h, marge):
+    """met les traits à l'échelle et au centre de l'image"""
+    xs = [p[0] for t in traits for p in t]; ys = [p[1] for t in traits for p in t]
+    k = min((w - 2 * marge) / max(1, max(xs) - min(xs)), (h - 2 * marge) / max(1, max(ys) - min(ys)), 1.0)
+    cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
+    return [[((x - cx) * k + w / 2, (y - cy) * k + h / 2) for (x, y) in t] for t in traits], k
+
+
 def tag(G, w=512, h=256, style=None):
-    """un tag sur fond transparent : lettrage épais à contour, reflets et coulures ; ou gribouillis / signature"""
-    im = Image.new('RGBA', (w, h), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-    style = style if style is not None else G.R.choice(['bulle', 'bulle', 'trait', 'gribouille', 'pochoir'])
-    col = G.R.choice(TAGCOLS); col2 = G.R.choice([(15, 15, 18), (25, 20, 60), (70, 15, 15), (15, 50, 25), (250, 250, 250)])
-    word = G.R.choice(WORDS)
-    if style == 'gribouille':
-        for _ in range(4):
-            pts = []; x, y = G.R.uniform(30, w * .3), G.R.uniform(40, h - 40)
-            for k in range(30):
-                x += G.R.uniform(6, 22); y += G.R.uniform(-30, 30); y = min(h - 20, max(20, y)); pts.append((x, y))
-            d.line(pts, fill=col + (230,), width=G.R.randint(5, 9), joint='curve')
-        d.text((w * .5, h * .78), word.lower(), font=font(72, 'italic'), fill=col + (240,), anchor='mm')
-        return im.filter(ImageFilter.GaussianBlur(1.1))
-    if style == 'pochoir':
-        d.rectangle([0, 0, w, h], fill=(0, 0, 0, 0))
-        d.text((w / 2, h / 2), word, font=font(140, 'black'), fill=(20, 20, 22, 235), anchor='mm')
-        a = np.array(im); a[..., 3] = (a[..., 3] * np.clip(G.noise(w, 2)[:h, :w] * .4 + .8, 0, 1)).astype(np.uint8)
-        return Image.fromarray(a).filter(ImageFilter.GaussianBlur(1.6))
-    size = 170 if len(word) <= 4 else 120 if len(word) <= 6 else 92
-    f = font(size, 'black' if style == 'bulle' else 'italic')
-    while d.textlength(word, font=f) > w - 50 and size > 40:
-        size -= 8; f = font(size, 'black' if style == 'bulle' else 'italic')
-    tx, ty = w / 2, h / 2 - 4
-    # coulures sous le lettrage
-    bb = d.textbbox((tx, ty), word, font=f, anchor='mm')
-    for _ in range(10):
-        x = G.R.uniform(bb[0] + 10, bb[2] - 10); L = G.R.uniform(15, 80); ww = G.R.uniform(3, 7)
-        d.rounded_rectangle([x, bb[3] - 12, x + ww, min(h - 2, bb[3] + L)], radius=ww / 2, fill=col + (235,))
+    """un tag écrit à la main sur fond transparent :
+    bulle (lettres gonflées, contour et reflet), trait (bombe, coulures), signature (lettres liées, soulignées), marqueur (phrase au feutre)"""
+    R = G.R; style = style if style is not None else R.choice(['bulle', 'bulle', 'trait', 'gribouille', 'pochoir'])
+    S = 2; W, H = w * S, h * S   # dessin en double taille, réduit à la fin (trait plus doux)
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    col = R.choice(TAGCOLS); col2 = R.choice([(15, 15, 18), (25, 20, 60), (70, 15, 15), (15, 50, 25), (250, 250, 250)])
+    word = R.choice(WORDS)
     if style == 'bulle':
-        d.text((tx, ty), word, font=f, fill=col2 + (255,), anchor='mm', stroke_width=16, stroke_fill=col2 + (255,))
-    d.text((tx, ty), word, font=f, fill=col + (255,), anchor='mm', stroke_width=4, stroke_fill=col2 + (255,))
-    hl = Image.new('RGBA', (w, h), (0, 0, 0, 0)); ImageDraw.Draw(hl).text((tx - 4, ty - 5), word, font=f, fill=(255, 255, 255, 140), anchor='mm')
-    mask = Image.new('L', (w, h), 0); ImageDraw.Draw(mask).rectangle([0, 0, w, ty], fill=255)
-    im = Image.alpha_composite(im, Image.composite(hl, Image.new('RGBA', (w, h)), ImageChops.multiply(mask, hl.split()[3])))
+        tr, _ = traits_main(R, word, 0, 0, 200, penche=R.uniform(.05, .3)); tr, k = _cadre(tr, W, H, 80)
+        e = 58 * k
+        im = peindre(im, tr, col2, e + 34 * k, R, coulures=0, pression=.15)          # contour
+        im = peindre(im, tr, col, e, R, coulures=R.randint(3, 7), pression=.2)       # remplissage
+        hl = [[(x - e * .18, y - e * .2) for (x, y) in t[:max(2, len(t) * 2 // 3)]] for t in tr]
+        im = peindre(im, hl, (255, 255, 255, 170), e * .18, R, bombe=False, pression=.4)   # reflet
+    elif style == 'trait':
+        tr, _ = traits_main(R, word, 0, 0, 200, penche=R.uniform(.25, .5)); tr, k = _cadre(tr, W, H, 50)
+        im = peindre(im, tr, col, 26 * k * R.uniform(.8, 1.3), R, coulures=R.randint(5, 10), pression=.3)
+    elif style == 'gribouille':
+        tr, _ = traits_main(R, word.lower(), 0, 0, 200, penche=R.uniform(.4, .65), lie=True)
+        xs = [p[0] for t in tr for p in t]; y1 = max(p[1] for t in tr for p in t)
+        tr.append([(min(xs) - 20, y1 + 40), ((min(xs) + max(xs)) / 2, y1 + 70), (max(xs) + 60, y1 + 25), (max(xs) + 20, y1 + 5)])   # souligné d'un geste
+        tr, k = _cadre(tr, W, H, 40)
+        im = peindre(im, tr, col, 14 * k * R.uniform(.8, 1.3), R, coulures=R.randint(0, 3), pression=.35)
+    else:   # phrase au marqueur noir, sur deux lignes, petite écriture tremblée
+        a, b = R.sample(WORDS, 2)
+        t1, w1 = traits_main(R, a, 0, 0, 120, penche=R.uniform(.1, .3), jeu=1.3); t2, w2 = traits_main(R, b, 40, 170, 120, penche=R.uniform(.1, .3), jeu=1.3)
+        tr, k = _cadre(t1 + t2, W, H, 40)
+        im = peindre(im, tr, (20, 20, 22, 235), 9 * k * 1.5, R, bombe=False, coulures=R.randint(1, 4), pression=.2)
+    im = im.resize((w, h), Image.LANCZOS)
     a = np.array(im).astype(np.float32)
-    grain = np.clip(G.noise(w, .7)[:h, :w] * .15 + 1, .7, 1.1); a[..., 3] *= np.clip(grain, 0, 1)
-    return Image.fromarray(rgb(a)).filter(ImageFilter.GaussianBlur(.9))
+    grain = np.clip(G.noise(w, .7)[:h, :w] * .15 + 1, .7, 1.1); a[..., 3] *= np.clip(grain, 0, 1)   # mur rugueux : peinture inégale
+    return Image.fromarray(rgb(a))
 
 
 def atlas_tags(G, cols=4, rows=4, w=512, h=256):
@@ -450,16 +550,16 @@ def fresque(G, w=2048, h=512):
     for _ in range(40):
         x, y, r = G.R.uniform(0, w), G.R.uniform(40, h - 40), G.R.uniform(10, 60)
         d.ellipse([x - r, y - r, x + r, y + r], fill=G.R.choice(TAGCOLS) + (90,))
-    f = font(230, 'black'); txt = 'LES OUBLIÉS'
-    for k in range(14, 0, -2):
-        d.text((w / 2 + k, h / 2 + k), txt, font=f, fill=(20, 10, 30, 255), anchor='mm')
-    d.text((w / 2, h / 2), txt, font=f, fill=(255, 200, 40, 255), anchor='mm', stroke_width=8, stroke_fill=(20, 10, 30, 255))
-    hl = Image.new('RGBA', (w, h), (0, 0, 0, 0)); ImageDraw.Draw(hl).text((w / 2 - 6, h / 2 - 8), txt, font=f, fill=(255, 255, 255, 120), anchor='mm')
-    mask = Image.new('L', (w, h), 0); ImageDraw.Draw(mask).rectangle([0, 0, w, h / 2 - 20], fill=255)
-    im = Image.alpha_composite(im, Image.composite(hl, Image.new('RGBA', (w, h)), ImageChops.multiply(mask, hl.split()[3])))
+    # lettrage « LES OUBLIÉS » peint à la main : ombre portée en volume, contour, remplissage, reflets
+    R = G.R; tr, _ = traits_main(R, 'LES OUBLIÉS', 0, 0, 300, penche=.18, jeu=.8); tr, k = _cadre(tr, w, h, 70)
+    e = 70 * k
+    for o in range(16, 0, -3): im = peindre(im, [[(x + o, y + o) for (x, y) in t] for t in tr], (20, 10, 30), e + 24 * k, R, bombe=False, pression=.1)
+    im = peindre(im, tr, (20, 10, 30), e + 24 * k, R, pression=.1)
+    im = peindre(im, tr, (255, 200, 40), e, R, coulures=8, pression=.15)
+    im = peindre(im, [[(x - e * .2, y - e * .22) for (x, y) in t[:max(2, len(t) * 2 // 3)]] for t in tr], (255, 255, 255, 150), e * .16, R, bombe=False, pression=.4)
     a = np.array(im).astype(np.float32)
     edge = np.ones((h, w)); edge[:, :40] = np.linspace(0, 1, 40); edge[:, -40:] = np.linspace(1, 0, 40)
-    a[..., 3] *= edge * np.clip(G.noise(w, 4)[:h, :w] * .25 + .95, 0, 1)
+    a[..., 3] *= edge * np.clip(G.noise(w, 4)[:h, :w] * .1 + .97, 0, 1)
     return Image.fromarray(rgb(a)).filter(ImageFilter.GaussianBlur(.8))
 
 

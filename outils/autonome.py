@@ -26,7 +26,8 @@ for f in ('archivo-latin', 'archivo-latin-ext'):
 s = re.sub(r'<link rel="(manifest|icon|apple-touch-icon)"[^>]*>\n', '', s)
 EXTRA = re.findall(r"loadAsync\('((?:personnages_mpfb|personnages|habitacle|arbres|voitures|mobilier)_v\d+\.glb)'\)", s)
 UG = dict(re.findall(r"(m\d): '(v\d+)'", re.search(r"const UG_BAKE = \{([^}]*)\}", s).group(1)))
-UGF = {f'sous_sol_{n}_{v}.glb': 'model/gltf-binary' for n, v in UG.items()} | {f'sous_sol_{n}_lumiere_{v}.jpg': 'image/jpeg' for n, v in UG.items()}
+UGL = dict(re.findall(r"(m\d): '(v\d+)'", re.search(r"UG_LM = \{([^}]*)\}", s).group(1)))
+UGF = {f'sous_sol_{n}_{v}.glb': 'model/gltf-binary' for n, v in UG.items()} | {f'sous_sol_{n}_lumiere_{v}.jpg': 'image/jpeg' for n, v in UGL.items()}
 TEX = sorted(set(re.findall(r"'(tex_\w+_v\d+\.(?:jpg|png))'", s)))   # textures de la ville, lues par window.__F dans la page
 files = {**UGF, **{n: 'image/png' if n.endswith('.png') else 'image/jpeg' for n in TEX}, f'ville_{BAKE}.glb': 'model/gltf-binary', f'ville_lumiere_{BAKE}.jpg': 'image/jpeg', HELI: 'model/gltf-binary', HANDS: 'model/gltf-binary', **{n: 'model/gltf-binary' for n in EXTRA}}
 blobs = '<script>window.__F={};' + ''.join(
