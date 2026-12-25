@@ -439,7 +439,7 @@ def _lisse(P, n=10):
     out.append(P[-1]); return out
 
 
-def traits_main(R, mot, x0, y0, hauteur, penche=.25, jeu=1.0, lie=False):
+def traits_main(R, mot, x0, y0, hauteur, penche=.25, jeu=1.0, lie=False, maladroit=0.):
     """lettres d'un mot écrit à la main : chaque lettre penchée, tournée, décalée et de taille un peu différente ;
     renvoie des traits (listes de points) en pixels et la largeur totale. lie=True : lettres attachées (signature)"""
     traits, x = [], x0
@@ -456,9 +456,29 @@ def traits_main(R, mot, x0, y0, hauteur, penche=.25, jeu=1.0, lie=False):
                 px += -py * penche   # penché vers la droite
                 pts.append((x + w / 2 + px * cr - py * sr, by + px * sr + py * cr))
             if lie and traits and s is S[0]: pts = [traits[-1][-1]] + pts   # la plume ne se lève pas
+            if maladroit: pts = _maladroit(R, pts, h * maladroit, traits)
             traits.append(pts)
         x += w + hauteur * R.uniform(.08, .2)
     return traits, x - x0
+
+
+def _maladroit(R, pts, a, traits):
+    """trait d'une main peu sûre : il ondule et hésite, dépasse ou s'arrête trop tôt, et parfois est repassé une 2e fois à côté"""
+    out = [pts[0]]
+    for p, q in zip(pts[:-1], pts[1:]):
+        L = math.hypot(q[0] - p[0], q[1] - p[1]); n = max(2, int(L / (a * .9)))
+        nx, ny = -(q[1] - p[1]) / max(L, 1e-6), (q[0] - p[0]) / max(L, 1e-6); bend = R.uniform(-.5, .5) * a   # segment un peu bombé
+        for k in range(1, n + 1):
+            t = k / n; o = bend * math.sin(math.pi * t) + (R.uniform(-.22, .22) * a if k < n else 0)
+            out.append((p[0] + (q[0] - p[0]) * t + nx * o, p[1] + (q[1] - p[1]) * t + ny * o))
+    for i in (0, -1):   # bouts : dépasse (la bombe continue) ou s'arrête court
+        j = 1 if i == 0 else -2; dx, dy = out[i][0] - out[j][0], out[i][1] - out[j][1]; L = math.hypot(dx, dy) or 1
+        e = R.uniform(-.25, .9) * a
+        out[i] = (out[i][0] + dx / L * e, out[i][1] + dy / L * e)
+    if R.random() < .35:   # repassé : une 2e couche décalée, pas tout à fait au même endroit
+        d = R.uniform(.15, .35) * a; ang = R.uniform(0, 6.3)
+        traits.append([(x + math.cos(ang) * d + R.uniform(-.1, .1) * a, y + math.sin(ang) * d + R.uniform(-.1, .1) * a) for (x, y) in out[:max(2, int(len(out) * R.uniform(.5, 1)))]])
+    return out
 
 
 def peindre(im, traits, couleur, epaisseur, R, bombe=True, coulures=0, pression=.25):
@@ -551,12 +571,13 @@ def fresque(G, w=2048, h=512):
         x, y, r = G.R.uniform(0, w), G.R.uniform(40, h - 40), G.R.uniform(10, 60)
         d.ellipse([x - r, y - r, x + r, y + r], fill=G.R.choice(TAGCOLS) + (90,))
     # lettrage « LES OUBLIÉS » peint à la main : ombre portée en volume, contour, remplissage, reflets
-    R = G.R; tr, _ = traits_main(R, 'LES OUBLIÉS', 0, 0, 300, penche=.18, jeu=.8); tr, k = _cadre(tr, w, h, 70)
-    e = 70 * k
-    for o in range(16, 0, -3): im = peindre(im, [[(x + o, y + o) for (x, y) in t] for t in tr], (20, 10, 30), e + 24 * k, R, bombe=False, pression=.1)
-    im = peindre(im, tr, (20, 10, 30), e + 24 * k, R, pression=.1)
-    im = peindre(im, tr, (255, 200, 40), e, R, coulures=8, pression=.15)
-    im = peindre(im, [[(x - e * .2, y - e * .22) for (x, y) in t[:max(2, len(t) * 2 // 3)]] for t in tr], (255, 255, 255, 150), e * .16, R, bombe=False, pression=.4)
+    R = G.R; tr, _ = traits_main(R, 'LES OUBLIÉS', 0, 0, 300, penche=.12, jeu=1.35, maladroit=.13); tr, k = _cadre(tr, w, h, 70)
+    e = 46 * k
+    # contour mal tenu (épaisseur qui varie beaucoup, ombre décalée d'un geste), remplissage inégal, quelques reflets seulement
+    im = peindre(im, [[(x + 12 * k, y + 10 * k) for (x, y) in t] for t in tr], (20, 10, 30, 200), e + 18 * k, R, pression=.5)
+    im = peindre(im, tr, (20, 10, 30), e + 22 * k, R, pression=.55)
+    im = peindre(im, tr, (255, 200, 40), e, R, coulures=10, pression=.45)
+    im = peindre(im, [[(x - e * .2, y - e * .22) for (x, y) in t[:max(2, len(t) // 2)]] for t in R.sample(tr, len(tr) // 3)], (255, 255, 255, 140), e * .15, R, bombe=False, pression=.5)
     a = np.array(im).astype(np.float32)
     edge = np.ones((h, w)); edge[:, :40] = np.linspace(0, 1, 40); edge[:, -40:] = np.linspace(1, 0, 40)
     a[..., 3] *= edge * np.clip(G.noise(w, 4)[:h, :w] * .1 + .97, 0, 1)
