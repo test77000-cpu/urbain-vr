@@ -21,6 +21,8 @@ ordinateur éteint : appliquer ces règles sans qu'elle ait à les répéter.
   précalculé de la ville sont faits avec Blender. Les scripts sont dans `blender/`, expliqués dans `blender/README.md`.
   Quand un modèle change, créer un nouveau nom de fichier (`_v2`, `_v3`…) et supprimer l'ancien
   (mettre à jour `index.html` et la liste `FILES` de `sw.js`).
+- `v83.html` est une **sauvegarde** du jeu d'avant les personnages MPFB (version 83), pour y revenir si besoin :
+  ne pas la modifier, et garder les fichiers qu'elle charge (dont `personnages_v2.glb`) dans le dépôt et dans `FILES`.
 - `outils/autonome.py` fabrique la version HTML autonome du jeu (`python3 outils/autonome.py` depuis la racine).
 
 ## Tester

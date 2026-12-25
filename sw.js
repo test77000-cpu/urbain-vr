@@ -1,9 +1,10 @@
 // Quartier VR : tout le jeu est gardé sur le téléphone pour jouer hors connexion.
 // La page (index.html) est reprise sur le réseau quand il y en a (mises à jour), sinon depuis le téléphone ;
 // les autres fichiers (noms versionnés) viennent du téléphone dès qu'ils y sont.
-const V = 'quartier-v83';
+// v83.html : sauvegarde du jeu d'avant les personnages MPFB (garder les fichiers qu'elle utilise, dont personnages_v2.glb).
+const V = 'quartier-v84';
 const FILES = [
-  './', 'index.html', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png',
+  './', 'index.html', 'v83.html', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png',
   'ville_v13.glb', 'ville_lumiere_v13.jpg', 'helico_v3.glb', 'mains_pistolet_v1.glb',
   'personnages_v2.glb', 'habitacle_v2.glb', 'voitures_v1.glb', 'arbres_v1.glb', 'mobilier_v1.glb',
   'tex_asphalte_v1.jpg', 'tex_trottoir_v1.jpg', 'tex_bordure_v1.jpg', 'tex_salete_etage_v1.jpg', 'tex_salete_rdc_v1.jpg', 'tex_tags_v1.png', 'tex_plaques_v1.png',
