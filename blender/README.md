@@ -118,3 +118,23 @@ python sous_sols.py m2 ../sous_sol_m2_v2.glb ../sous_sol_m2_lumiere_v2.jpg 4096 
 
 Environ 20 à 40 minutes par niveau sur 4 cœurs (un essai rapide : `1024 8`). Garder les ruelles libres : au moins 1 m de passage entre les objets. Après une modification, passer la version du niveau dans `UG_BAKE` (`index.html`) à la suivante
 et renommer les fichiers (et la liste `FILES` de `sw.js`). L'exposition de chaque niveau se règle avec `UG_EXPO` dans `index.html`.
+
+## Habitants réalistes (MPFB / MakeHuman)
+
+`personnages_mpfb.py` → `personnages_mpfb_v1.glb` : 14 habitants faits avec l'extension Blender **MPFB** (MakeHuman), avec les
+ressources de la bibliothèque MakeHuman, sous licence CC0 (corps allégé, peaux, yeux, sourcils, cheveux, vêtements et chaussures).
+Chaque personnage a le squelette « game_engine » de MPFB, sans les doigts (23 os). Ses vêtements et ses cheveux sont allégés
+(environ 4 500 triangles par habitant) et ses textures réduites (WebP). Le jeu fait suivre à chaque os les articulations
+animées de ses habitants (buste, épaules, coudes, poignets, hanches, genoux, chevilles). La marche, les personnes assises et
+les coéquipiers du −3 gardent donc leurs mouvements. `p1` est le policier, assombri par la page en uniforme marine.
+
+```
+pip install bpy
+# extension MPFB : https://extensions.blender.org/add-ons/mpfb/ (fichier .zip), installée dans ce Blender :
+python -c "import bpy; bpy.ops.extensions.package_install_files(filepath='add-on-mpfb-v2.0.18.zip', repo='user_default', enable_on_install=True); bpy.ops.wm.save_userpref()"
+# ressources : makehuman_system_assets_cc0.zip (https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html),
+# à décompresser dans ~/.config/blender/<version>/extensions/.user/user_default/mpfb/data/
+python personnages_mpfb.py ../personnages_mpfb_v1.glb      # ONLY=h1,f2 pour ne refaire que certains personnages (test)
+```
+
+L'ancien jeu (version 83, personnages faits par `personnages.py`) est gardé dans `v83.html`, qui charge `personnages_v2.glb`.

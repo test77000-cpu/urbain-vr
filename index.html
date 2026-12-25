@@ -54,7 +54,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la ville…</p>
 <main id="menu">
   <h1>Quartier <span>VR</span></h1>
-  <p class="small" id="ver">Version 84 · sauvegarde de la version 83 (v83.html)</p>
+  <p class="small" id="ver">Version 85 · habitants réalistes faits avec MPFB (MakeHuman)</p>
   <p class="lead">Un carrefour de 25 × 25 m à parcourir à pied, téléphone dans le casque : trois immeubles à deux étages, une tour de dix étages, deux ruelles pavées, des voitures qui circulent, des passants et une épicerie au rez-de-chaussée où l'on peut entrer.</p>
   <button id="go" class="primary" disabled>Entrer en VR – marcher pour de vrai</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -2359,48 +2359,6 @@ const BOTS = ['#2b3a55', '#3b3b3b', '#6d5a45', '#1f2a36', '#8a8f96', '#4a3f35'];
 const HAIR = ['#1e1611', '#3b2a1a', '#6b4a2b', '#b08a4a', '#8a8a8a', '#d9c07a'];
 const capsG = (r, l) => new THREE.CapsuleGeometry(r, l, 3, 10);
 const WRIST = [0, -.245, .015], ANKLE = [0, -.395, -.005];   // depuis le coude, depuis le genou (blender/personnages.py)
-/* ---------- Membres « rubber hose » : le squelette (épaule, coude, poignet ; hanche, genou, cheville) sert seulement à placer
-   un tube souple courbé en arc (courbe de Bézier qui passe par le coude ou le genou) : pas d'articulation visible ---------- */
-const HOSE_S = 8, HOSE_R = 7, HOSE_CS = Array.from({ length: HOSE_R + 1 }, (_, j) => [Math.cos(j / HOSE_R * Math.PI * 2), Math.sin(j / HOSE_R * Math.PI * 2)]);
-const HOSE_I = (() => { const I = []; for (let i = 0; i < HOSE_S; i++) for (let j = 0; j < HOSE_R; j++) { const a = i * (HOSE_R + 1) + j, b = a + HOSE_R + 1; I.push(a, a + 1, b, a + 1, b + 1, b); } return I; })();
-function makeHose(P, c0, c1, split, r0, r1) {
-  const n = (HOSE_S + 1) * (HOSE_R + 1), g = new THREE.BufferGeometry(), C = new Float32Array(n * 3);
-  for (let i = 0; i <= HOSE_S; i++) for (let j = 0; j <= HOSE_R; j++) { const c = i / HOSE_S < split ? c0 : c1, k = ((i * (HOSE_R + 1)) + j) * 3, sh = .88 + .12 * Math.cos(j / HOSE_R * Math.PI * 2); C[k] = c.r * sh; C[k + 1] = c.g * sh; C[k + 2] = c.b * sh; }
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-  g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setIndex(HOSE_I);
-  const m = new THREE.Mesh(g, pedMat); m.frustumCulled = false; P.root.add(m);
-  return { m, r0, r1 };
-}
-const _rmh = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()], _rph = [new V3(), new V3(), new V3()], _rch = new V3(), _rbh = new V3(), _rth = new V3(), _rnh = new V3(), _rqh = new V3(), _rxh = new V3(1, 0, 0);
-let hoseFrame = 0; const hoseFr = new THREE.Frustum(), _hoseM = new THREE.Matrix4(), _hoseS = new THREE.Sphere(new V3(), 1.2);
-function hoseView() { hoseFrame++; _hoseM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); hoseFr.setFromProjectionMatrix(_hoseM); }
-function updateHose(P, force) {
-  if (!P.hose) return;
-  if (!force) {
-    if (!P.root.visible || (P.root.parent && !P.root.parent.visible)) return;
-    _hoseS.center.set(0, .9, 0); P.root.localToWorld(_hoseS.center); if (!hoseFr.intersectsSphere(_hoseS)) return;   // hors du champ de vision
-    const d = Math.hypot(P.root.position.x - headMap.x, P.root.position.z - headMap.z), every = d < 12 ? 1 : d < 25 ? 2 : d < 45 ? 4 : 8;
-    if ((hoseFrame + P.id) % every) return;   // de loin : moins souvent
-  }
-  for (let L = 0; L < 4; L++) {
-    const k = L & 1, J = L < 2 ? [P.arms[k], P.elb[k], P.wri[k]] : [P.legs[k], P.knee[k], P.ank[k]], H = P.hose[L];
-    for (let q = 0; q < 3; q++) { J[q].updateMatrix(); if (q) _rmh[q].multiplyMatrices(_rmh[q - 1], J[q].matrix); else _rmh[0].copy(J[0].matrix); _rph[q].setFromMatrixPosition(_rmh[q]); }
-    const [A, E, W] = _rph; _rch.copy(E).multiplyScalar(2).addScaledVector(A, -.5).addScaledVector(W, -.5);   // point de contrôle : la courbe passe par le coude / genou
-    const pos = H.m.geometry.attributes.position.array, nor = H.m.geometry.attributes.normal.array;
-    for (let i = 0; i <= HOSE_S; i++) {
-      const t = i / HOSE_S, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t, r = H.r0 + (H.r1 - H.r0) * t;
-      _rbh.set(a * A.x + b * _rch.x + c * W.x, a * A.y + b * _rch.y + c * W.y, a * A.z + b * _rch.z + c * W.z);
-      _rth.set(2 * (1 - t) * (_rch.x - A.x) + 2 * t * (W.x - _rch.x), 2 * (1 - t) * (_rch.y - A.y) + 2 * t * (W.y - _rch.y), 2 * (1 - t) * (_rch.z - A.z) + 2 * t * (W.z - _rch.z)).normalize();
-      _rnh.copy(_rxh).addScaledVector(_rth, -_rxh.dot(_rth)); if (_rnh.lengthSq() < 1e-4) _rnh.set(0, 0, 1); _rnh.normalize(); _rqh.crossVectors(_rth, _rnh);
-      for (let j = 0; j <= HOSE_R; j++) {
-        const [cs, sn] = HOSE_CS[j], o = (i * (HOSE_R + 1) + j) * 3;
-        const nx = cs * _rnh.x + sn * _rqh.x, ny = cs * _rnh.y + sn * _rqh.y, nz = cs * _rnh.z + sn * _rqh.z;
-        pos[o] = _rbh.x + nx * r; pos[o + 1] = _rbh.y + ny * r; pos[o + 2] = _rbh.z + nz * r; nor[o] = nx; nor[o + 1] = ny; nor[o + 2] = nz;
-      }
-    }
-    H.m.geometry.attributes.position.needsUpdate = true; H.m.geometry.attributes.normal.needsUpdate = true;
-  }
-}   // depuis le coude, depuis le genou (blender/personnages.py)
 function makePerson(kind = 'walk') {
   const h = 1.58 + rnd() * .3, skin = pick(SKIN), top = pick(TOPS), bot = pick(BOTS), hair = pick(HAIR), skirt = rnd() < .3, shoe = pick(['#1d1d1f', '#efefef', '#5a3a22', '#2b3a55']);
   const B = [
@@ -2427,7 +2385,7 @@ function makePerson(kind = 'walk') {
   P.ank = P.knee.map(k => { const g = joint(k, ANKLE[1]); g.position.z = ANKLE[2]; return g; });
   P.jt = { wv: 0, pa: [0, 0] };
   root.scale.setScalar(P.k);
-  P.look = { skin, top, bot, hair, shoe, skirt, longH }; P.id = people.length; people.push(P); if (persParts) dressPerson(P);
+  P.look = { skin, top, bot, hair, shoe, skirt, longH }; P.id = people.length; people.push(P); if (mpfb) dressPerson(P);
   return P;
 }
 // --- platanes (arbres_v1.glb) : tronc à écorce tachetée, feuillage en touffes de feuilles découpées
@@ -2452,52 +2410,100 @@ new GLTFLoader().loadAsync('arbres_v1.glb').then(gl => {
     return mn * v.scale.y; });
   TREES.forEach((t, i) => { const k = i % V.length, o = V[k].clone(); o.position.set(t.x, t.y || 0, t.z); o.rotation.y = t.ry; o.scale.multiplyScalar(Math.max(t.s, 2.35 / leafLow[k])); world.add(o); });
 }).catch(e => console.info('Arbres non chargés :', e.message));
-// --- habitants modélisés dans Blender (personnages_v2.glb) : visage détaillé, coiffures, barbe, lunettes, t-shirt ou veste, ceinture, sac,
-// coudes et genoux articulés, ombre douce des creux (couleurs de sommets) ; remplacent les silhouettes simples dès le chargement
-const people = []; let persParts = null, lSeed = 515;
+// --- habitants réalistes faits avec l'extension MPFB de Blender (MakeHuman) : personnages_mpfb_v1.glb (blender/personnages_mpfb.py).
+// Chaque habitant reçoit une copie d'un des modèles (corps, peau, yeux, cheveux, vêtements, chaussures, squelette) ; ses os suivent les
+// articulations animées du jeu (buste, épaules, coudes, poignets, hanches, genoux, chevilles), qui restent invisibles.
+const people = []; let mpfb = null, lSeed = 515;
 const lrnd = () => { lSeed = lSeed + 0x6D2B79F5 | 0; let t = Math.imul(lSeed ^ lSeed >>> 15, 1 | lSeed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const lpick = a => a[Math.floor(lrnd() * a.length)];
-const IRIS = ['#3b2a1a', '#4a6a8a', '#5a6b3a', '#2a1a10', '#6b4a2b'];
-function persGeo(names, col) {   // names : 'piece' ou ['piece', 'teinte imposée']
-  const G = names.map(e => { const [n, forced] = Array.isArray(e) ? e : [e], [g, slot] = persParts[n], c = new THREE.Color(col[forced || slot] || '#888'), k = g.clone();
-    const ao = k.attributes.color, a = new Float32Array(k.attributes.position.count * 3);
-    for (let i = 0, j = 0; j < a.length; i++, j += 3) { const s = ao ? .42 + .58 * ao.getX(i) : 1; a[j] = c.r * s; a[j + 1] = c.g * s; a[j + 2] = c.b * s; }
-    k.setAttribute('color', new THREE.BufferAttribute(a, 3)); return k; });
-  const m = mergeGeometries(G); G.forEach(g => g.dispose()); return m;
+const EMPTY_G = new THREE.BufferGeometry(), _Q = THREE.Quaternion;
+// noms des os (le chargeur ajoute « _1 », « _2 »… aux noms répétés d'un personnage à l'autre)
+const MP_BONES = new Set(['Root', 'pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head', ...['clavicle', 'upperarm', 'lowerarm', 'hand', 'thigh', 'calf', 'foot', 'ball'].flatMap(n => [n + '_l', n + '_r'])]);
+const bname = o => MP_BONES.has(o.name) ? o.name : o.name.replace(/_\d+$/, '');
+const TEINTES = [0xffffff, 0xffffff, 0xffffff, 0xffe2d2, 0xd9e4ff, 0xe4f5d6, 0xfff0c4, 0xd4d4d4, 0xb4bccb, 0xf2d4e4];
+// repos de chaque modèle : orientation des os « redressés » comme les membres du jeu au repos (bras et jambes pendants)
+function mpfbPrep(a) {
+  a.updateMatrixWorld(true);
+  const bn = {}; a.traverse(o => { if (o.isBone) bn[bname(o)] = o; });
+  const ai = a.getWorldQuaternion(new _Q()).invert(), aI = new THREE.Matrix4().copy(a.matrixWorld).invert();
+  const M = n => ai.clone().multiply(bn[n].getWorldQuaternion(new _Q())), P = n => bn[n].getWorldPosition(new V3()).applyMatrix4(aI);
+  const fix = (n, c, d) => new _Q().setFromUnitVectors(P(c).sub(P(n)).normalize(), d);
+  const C = { pelvis: M('pelvis') }, L = {};
+  for (const s of ['l', 'r']) {
+    const arm = new V3(s === 'l' ? .13 : -.13, -1, 0).normalize(), leg = new V3(0, -1, 0);   // bras un peu écartés du corps
+    const su = fix('upperarm_' + s, 'lowerarm_' + s, arm), sl = fix('lowerarm_' + s, 'hand_' + s, arm);
+    C['upperarm_' + s] = su.multiply(M('upperarm_' + s)); C['lowerarm_' + s] = sl.clone().multiply(M('lowerarm_' + s)); C['hand_' + s] = sl.multiply(M('hand_' + s));
+    C['thigh_' + s] = fix('thigh_' + s, 'calf_' + s, leg).multiply(M('thigh_' + s)); C['calf_' + s] = fix('calf_' + s, 'foot_' + s, leg).multiply(M('calf_' + s));
+    C['foot_' + s] = M('foot_' + s);
+  }
+  for (const n of ['spine_01', 'spine_02', 'spine_03', 'clavicle_l', 'clavicle_r']) L[n] = bn[n].quaternion.clone();
+  const rootQ = M('Root'), rootP = P('Root');
+  return { C, L, rootQi: rootQ.clone().invert(), rootP, pel: P('pelvis'), h: a.userData.hauteur || 1.75, fem: !!a.userData.femme };
 }
-function setGeo(mesh, names, col) { mesh.geometry.dispose(); mesh.geometry = persGeo(names, col); }
+function mpfbClone(src) {   // copie avec son propre squelette (os partagés par tous les maillages du personnage)
+  const c = src.clone(true), bn = {}, sk = new Map();
+  c.traverse(o => { if (o.isBone) bn[bname(o)] = o; });
+  c.traverse(o => { if (!o.isSkinnedMesh) return;
+    if (!sk.has(o.skeleton)) sk.set(o.skeleton, new THREE.Skeleton(o.skeleton.bones.map(b => bn[bname(b)]), o.skeleton.boneInverses));
+    o.bind(sk.get(o.skeleton), o.bindMatrix); });
+  return { c, bn };
+}
 function dressPerson(P) {
-  const o = P.look, f = o.fem ?? (o.skirt || o.longH || lrnd() < .3), b = f ? 'f' : lrnd() < .3 ? 'hf' : 'h';
-  const hairS = f ? (o.longH ? lpick(['cheveux_long', 'queue', 'carre']) : lpick(['chignon', 'cheveux_court', 'carre', 'queue'])) : lpick(['cheveux_court', 'cheveux_ras', 'cheveux_court']);
-  const veste = lrnd() < .35, short = !veste && lrnd() < .45, robe = f && o.skirt && lrnd() < .4, collant = f && o.skirt && lrnd() < .3;
-  const beard = !f && lrnd() < .25, mous = !f && !beard && lrnd() < .15, glasses = lrnd() < .18, belt = !o.skirt && !veste && lrnd() < .55, bag = f && lrnd() < .3, fringe = f && hairS !== 'cheveux_court' && lrnd() < .35;
-  const col = { peau: o.skin, haut: o.top, bas: robe ? o.top : o.bot, cheveux: o.hair, chaussure: o.shoe, blanc: '#f2efe8', iris: lpick(IRIS),
-    levres: '#' + new THREE.Color(o.skin).lerp(new THREE.Color('#9a4a44'), .4).getHexString(), dessous: lpick(['#f2f0ea', '#dfe8f2', '#2b2b2b', '#c9d7c3', '#f4e3c8']),
-    cuir: lpick(['#3a2616', '#1c1c1c', '#6b4a2b']), metal: '#c9c3b0', lunettes: lpick(['#1c1c1c', '#5a3a22', '#7a7f86']), sac: lpick(['#6b3a22', '#1f1f22', '#a8323a', '#c9b48a']),
-    semelle: o.shoe === '#efefef' ? '#d8d4cc' : lpick(['#f2efe8', '#2a2a2a', '#3a2a1e']), collant: '#2a2a30' };
-  const body = [...(veste ? [['torse_' + b, 'dessous'], 'veste_' + b, 'revers_' + b, 'col'] : ['torse_' + b]), 'bassin_' + b, 'tete', 'yeux', 'iris', 'sourcils', 'levres', hairS];
-  if (o.skirt) body.push('jupe'); if (belt) body.push('ceinture_' + b, 'boucle_' + b); if (beard) body.push('barbe', 'moustache'); if (mous) body.push('moustache');
-  if (glasses) body.push('lunettes'); if (bag) body.push('sac'); if (fringe) body.push('frange');
-  const up = veste ? ['manche_haut_veste'] : short ? ['manche_courte', 'biceps'] : ['manche_haut'], low = [veste ? 'manche_bas_veste' : short ? 'avant_bras' : 'manche_bas', 'main'];
-  const nu = n => collant ? [n, 'collant'] : n, thigh = [o.skirt ? nu('cuisse_nue') : 'cuisse_pantalon'], shin = [o.skirt ? nu('tibia_nu') : 'tibia_pantalon', 'chaussure', 'semelle'];
-  setGeo(P.body, body, col);
-  // main sur le poignet, chaussure sur la cheville (pièces Blender dont l'origine est le coude / le genou : décalées vers la nouvelle articulation)
-  const onJoint = (J, names, o) => { const m = J.children[0]; m.geometry.dispose(); m.geometry = persGeo(names, col).translate(0, -o[1], -o[2]); };
-  P.arms.forEach((A, i) => { setGeo(A.children[0], up, col); setGeo(P.elb[i].children[0], low.filter(n => n !== 'main'), col); onJoint(P.wri[i], ['main'], WRIST); });
-  P.legs.forEach((Lg, i) => { setGeo(Lg.children[0], thigh, col); setGeo(P.knee[i].children[0], shin.filter(n => n !== 'chaussure' && n !== 'semelle'), col); onJoint(P.ank[i], ['chaussure', 'semelle'], ANKLE); });
-  // bras et jambes « rubber hose » : un tube souple d'un seul tenant de l'épaule au poignet, de la hanche à la cheville
-  const sleeve = new THREE.Color(col.haut), skin = new THREE.Color(col.peau), legC = new THREE.Color(o.skirt ? (collant ? col.collant : col.peau) : col.bas);
-  P.hose = [0, 1].map(i => makeHose(P, sleeve, short ? skin : sleeve, short ? .32 : 2, veste ? .058 : .052, veste ? .046 : .036))
-    .concat([0, 1].map(i => makeHose(P, legC, legC, 2, o.skirt ? .066 : .078, o.skirt ? .036 : .055)));
-  for (let i = 0; i < 2; i++) for (const J of [P.arms[i], P.elb[i], P.legs[i], P.knee[i]]) J.children[0].visible = false;
-  updateHose(P, true);
+  const o = P.look, f = !P.gun && (o.fem ?? (o.skirt || o.longH || lrnd() < .3));
+  const list = P.gun ? mpfb.p : f ? mpfb.f : mpfb.h, src = list[(f ? mpfb.nf++ : P.gun ? 0 : mpfb.nh++) % list.length];
+  const { c, bn } = mpfbClone(src), I = src.userData.mp, sv = 1.75 / I.h;
+  const tint = P.gun ? 0x4c5670 : lpick(TEINTES);
+  c.traverse(m => { if (m.isSkinnedMesh && tint !== 0xffffff && /__vetement/.test(m.name)) { m.material = m.material.clone(); m.material.color.setHex(tint); } });
+  c.scale.setScalar(sv); P.root.add(c);
+  P.mp = { c, I, sv, b: ['pelvis', 'spine_03', 'clavicle_l', 'clavicle_r', 'upperarm_r', 'lowerarm_r', 'hand_r', 'upperarm_l', 'lowerarm_l', 'hand_l',
+    'thigh_r', 'calf_r', 'foot_r', 'thigh_l', 'calf_l', 'foot_l'].reduce((r, n) => (r[n] = bn[n], r), {}) };
+  // silhouettes simples cachées : les articulations continuent d'être animées
+  P.body.geometry = EMPTY_G;
+  for (let i = 0; i < 2; i++) for (const J of [P.arms[i], P.elb[i], P.wri[i], P.legs[i], P.knee[i], P.ank[i]]) J.children[0].visible = false;
+  posePerson(P, true);
 }
-new GLTFLoader().loadAsync('personnages_v2.glb').then(gl => {
-  const P = {}; gl.scene.updateMatrixWorld(true);
-  gl.scene.traverse(o => { if (o.isMesh) { const [n, slot] = o.name.split('__'), g = o.geometry.clone().applyMatrix4(o.matrixWorld);
-    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') g.deleteAttribute(k); P[n] = [g, slot]; } });
-  persParts = P; for (const p of people) dressPerson(p);
-}).catch(e => console.info('Personnages non chargés :', e.message));
+// pose : os du modèle = articulations du jeu (repère du personnage) × orientation de repos redressée
+const _mpq = Array.from({ length: 10 }, () => new _Q()), _mpv = new V3();
+let poseFrame = 0; const poseFr = new THREE.Frustum(), _poseM = new THREE.Matrix4(), _poseS = new THREE.Sphere(new V3(), 1.2);
+function poseView() { poseFrame++; _poseM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); poseFr.setFromProjectionMatrix(_poseM); }
+function posePerson(P, force) {
+  const m = P.mp; if (!m) return;
+  if (!force) {
+    if (!P.root.visible || (P.root.parent && !P.root.parent.visible)) return;
+    _poseS.center.set(0, .9, 0); P.root.localToWorld(_poseS.center); if (!poseFr.intersectsSphere(_poseS)) return;   // hors du champ de vision
+    const d = Math.hypot(P.root.position.x - headMap.x, P.root.position.z - headMap.z), every = d < 15 ? 1 : d < 30 ? 2 : 4;
+    if ((poseFrame + P.id) % every) return;   // de loin : moins souvent
+  }
+  const { C, L, rootQi, rootP, pel } = m.I, b = m.b, [Bp, B3, Bc, Bu, Bl, Bh, Gq, Ge, Gw, T] = _mpq;
+  // bassin et buste
+  Bp.copy(P.body.quaternion).multiply(C.pelvis); b.pelvis.quaternion.copy(rootQi).multiply(Bp);
+  _mpv.copy(pel).applyQuaternion(P.body.quaternion).addScaledVector(P.body.position, 1 / m.sv).sub(rootP).applyQuaternion(rootQi); b.pelvis.position.copy(_mpv);
+  B3.copy(Bp).multiply(L.spine_01).multiply(L.spine_02).multiply(L.spine_03);
+  for (let k = 0; k < 2; k++) {
+    const s = k ? 'l' : 'r';   // arms[0], legs[0] : côté x négatif = droite du personnage
+    // bras : épaule → coude → poignet
+    Bc.copy(B3).multiply(L['clavicle_' + s]);
+    Gq.copy(P.arms[k].quaternion); Bu.copy(Gq).multiply(C['upperarm_' + s]); b['upperarm_' + s].quaternion.copy(T.copy(Bc).conjugate()).multiply(Bu);
+    Ge.copy(Gq).multiply(P.elb[k].quaternion); Bl.copy(Ge).multiply(C['lowerarm_' + s]); b['lowerarm_' + s].quaternion.copy(T.copy(Bu).conjugate()).multiply(Bl);
+    Gw.copy(Ge).multiply(P.wri[k].quaternion); Bh.copy(Gw).multiply(C['hand_' + s]); b['hand_' + s].quaternion.copy(T.copy(Bl).conjugate()).multiply(Bh);
+    // jambe : hanche → genou → cheville
+    Gq.copy(P.legs[k].quaternion); Bu.copy(Gq).multiply(C['thigh_' + s]); b['thigh_' + s].quaternion.copy(T.copy(Bp).conjugate()).multiply(Bu);
+    Ge.copy(Gq).multiply(P.knee[k].quaternion); Bl.copy(Ge).multiply(C['calf_' + s]); b['calf_' + s].quaternion.copy(T.copy(Bu).conjugate()).multiply(Bl);
+    Gw.copy(Ge).multiply(P.ank[k].quaternion); Bh.copy(Gw).multiply(C['foot_' + s]); b['foot_' + s].quaternion.copy(T.copy(Bl).conjugate()).multiply(Bh);
+  }
+}
+new GLTFLoader().loadAsync('personnages_mpfb_v1.glb').then(gl => {
+  const V = { h: [], f: [], p: [], nh: 0, nf: 0 }, mats = new Map();
+  for (const a of [...gl.scene.children]) {
+    a.traverse(o => { if (!o.isSkinnedMesh) return;
+      const sm = o.material, hair = /__(cheveux|sourcils)/.test(o.name);
+      if (!mats.has(sm)) mats.set(sm, new THREE.MeshLambertMaterial({ map: sm.map, normalMap: sm.normalMap, alphaTest: hair ? .5 : 0, side: hair ? THREE.DoubleSide : THREE.FrontSide }));
+      o.material = mats.get(sm); });
+    a.userData.mp = mpfbPrep(a);
+    (/^mpfb_p/.test(a.name) ? V.p : a.userData.mp.fem ? V.f : V.h).push(a);
+  }
+  mpfb = V; for (const p of people) dressPerson(p);
+}).catch(e => console.info('Personnages MPFB non chargés :', e.message));
 // itinéraires : trottoirs, passages piétons, ruelles, et un client qui entre à l'épicerie ([x, z, pause en s])
 const crossNS = (c, s) => Math.abs(c) > 3.6 ? [[c, -45 * s], [c, -4 * s], [Math.sign(c) * 2.9, -3.3 * s], [Math.sign(c) * 2.9, 3.3 * s], [c, 4 * s], [c, 45 * s]] : [[c, -45 * s], [c, 45 * s]];
 const crossEW = (c, s) => crossNS(c, s).map(([a, b]) => [b, a]);
@@ -3230,7 +3236,7 @@ function insideSolid(p) { for (const s of p.y < -1 ? ugSolids[p.y < lvl(-2) - .3
 function updateWorld(dt) {
   const ag = agentPts();
   updateTraffic(dt, ag); for (const c of myCars) dynSolids.push(carBox(c)); updateCarLooks(dt);
-  updatePeds(dt); updateIdlers(dt, performance.now() / 1000); updateTeam(dt); hoseView(); for (const P of people) { wristsAnkles(P, dt); updateHose(P); } updateCashier(dt); updateElevator(dt); updateFall(dt); updateGround(dt); updateFolk(dt); updateEnv(dt); waterT.offset.y += dt * 1.4;
+  updatePeds(dt); updateIdlers(dt, performance.now() / 1000); updateTeam(dt); poseView(); for (const P of people) { wristsAnkles(P, dt); posePerson(P); } updateCashier(dt); updateElevator(dt); updateFall(dt); updateGround(dt); updateFolk(dt); updateEnv(dt); waterT.offset.y += dt * 1.4;
   const d = Math.min(...ag.map(p => Math.hypot(p.x - SH.x0, p.z - SH.dz)));
   doorT += ((d < 2.6 ? 1 : 0) - doorT) * Math.min(1, dt * 2.5);
   const e = doorT * doorT * (3 - 2 * doorT);
@@ -3400,7 +3406,7 @@ function fire() {
   gun.updateMatrixWorld(true);
   const o = MUZZLE.clone().applyMatrix4(gun.matrixWorld), dir = new V3(0, 0, -1).transformDirection(gun.matrixWorld);
   ray.set(o, dir);
-  const targets = []; world.traverse(m => { if (m.isMesh && !m.isInstancedMesh && !m.isSprite && m.material !== blobM && m.material !== pedMat && !bounds.includes(m) && !cars.includes(m.parent) && m.geometry.attributes.position.count > 6) targets.push(m); });
+  const targets = []; world.traverse(m => { if (m.isMesh && !m.isInstancedMesh && !m.isSkinnedMesh && !m.isSprite && m.material !== blobM && m.material !== pedMat && !bounds.includes(m) && !cars.includes(m.parent) && m.geometry.attributes.position.count > 6) targets.push(m); });
   const hit = ray.intersectObjects(targets, false)[0];
   if (!hit || !hit.face) return;
   const nW = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
@@ -4852,7 +4858,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { people, updateHose, hoseView, setElev, lvl, mates, team, SHOPS, HOUSE, NAT, inNat, limG, updateLimits, calibrate, park: () => ({ gnd: +gnd.toFixed(3), turn, calOk, ahead: mode === 'xr' ? realAhead(headM) : null }), parkH, PARK, TURNS, rotWorld, calInv, updateTurn, setCal: v => { calOk = v; }, teleport, mapRoof, roofSpot, AMB, solids, peds, idlers, lock, LANES, amb: () => ({ on: AMB.on, ctx: actx && actx.state, g: AMB.on ? { city: +AMB.city.g.gain.value.toFixed(3), wind: +AMB.wind.g.gain.value.toFixed(3), vent: +AMB.vent.g.gain.value.toFixed(3), fire: +AMB.fire.g.gain.value.toFixed(3), wet: +AMB.wet.gain.value.toFixed(2), bus: +AMB.bus.gain.value.toFixed(2) } : null, next: Object.fromEntries(Object.entries(AMB.next).map(([k, v]) => [k, +(v - actx.currentTime).toFixed(1)])) }), veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { people, posePerson, poseView, setElev, lvl, mates, team, SHOPS, HOUSE, NAT, inNat, limG, updateLimits, calibrate, park: () => ({ gnd: +gnd.toFixed(3), turn, calOk, ahead: mode === 'xr' ? realAhead(headM) : null }), parkH, PARK, TURNS, rotWorld, calInv, updateTurn, setCal: v => { calOk = v; }, teleport, mapRoof, roofSpot, AMB, solids, peds, idlers, lock, LANES, amb: () => ({ on: AMB.on, ctx: actx && actx.state, g: AMB.on ? { city: +AMB.city.g.gain.value.toFixed(3), wind: +AMB.wind.g.gain.value.toFixed(3), vent: +AMB.vent.g.gain.value.toFixed(3), fire: +AMB.fire.g.gain.value.toFixed(3), wet: +AMB.wet.gain.value.toFixed(2), bus: +AMB.bus.gain.value.toFixed(2) } : null, next: Object.fromEntries(Object.entries(AMB.next).map(([k, v]) => [k, +(v - actx.currentTime).toFixed(1)])) }), veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
