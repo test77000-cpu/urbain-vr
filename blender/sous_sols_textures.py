@@ -562,14 +562,9 @@ def atlas_tags(G, cols=4, rows=4, w=512, h=256):
 
 
 def fresque(G, w=2048, h=512):
-    """grande fresque de 6 m : fond dégradé, lettres en volume « LES OUBLIÉS », personnages stylisés"""
-    im = Image.new('RGBA', (w, h), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-    for x in range(w):
-        t = x / w; c = (int(40 + 120 * t), int(20 + 40 * math.sin(t * 6)), int(120 - 60 * t), 230)
-        d.line([(x, 30), (x, h - 30)], fill=c)
-    for _ in range(40):
-        x, y, r = G.R.uniform(0, w), G.R.uniform(40, h - 40), G.R.uniform(10, 60)
-        d.ellipse([x - r, y - r, x + r, y + r], fill=G.R.choice(TAGCOLS) + (90,))
+    """grande inscription de 6 m « LES OUBLIÉS », peinte à la main directement sur le mur (sans fond)"""
+    im = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    for _ in range(40): G.R.uniform(0, 1); G.R.uniform(0, 1); G.R.uniform(0, 1); G.R.choice(TAGCOLS)   # (tirages de l'ancien fond : mêmes lettres)
     # lettrage « LES OUBLIÉS » peint à la main : ombre portée en volume, contour, remplissage, reflets
     R = G.R; tr, _ = traits_main(R, 'LES OUBLIÉS', 0, 0, 300, penche=.12, jeu=1.35, maladroit=.13); tr, k = _cadre(tr, w, h, 70)
     e = 46 * k

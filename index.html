@@ -54,7 +54,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la ville…</p>
 <main id="menu">
   <h1>Quartier <span>VR</span></h1>
-  <p class="small" id="ver">Version 87 · « Les oubliés » mal dessiné à la main</p>
+  <p class="small" id="ver">Version 88 · « Les oubliés » sans fond coloré</p>
   <p class="lead">Un carrefour de 25 × 25 m à parcourir à pied, téléphone dans le casque : trois immeubles à deux étages, une tour de dix étages, deux ruelles pavées, des voitures qui circulent, des passants et une épicerie au rez-de-chaussée où l'on peut entrer.</p>
   <button id="go" class="primary" disabled>Entrer en VR – marcher pour de vrai</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -2045,7 +2045,7 @@ function ugEnv() {
 }
 /* Sous-sols modélisés et éclairés dans Blender (blender/sous_sols.py) : sous_sol_m1/m2_<UG_BAKE>.glb + image d'éclairage.
    Chargés après le démarrage ; ils remplacent la version dessinée ci-dessus (gardée si le chargement échoue). */
-const UG_BAKE = { m1: 'v1', m2: 'v4' }, UG_LM = { m1: 'v1', m2: 'v2' };   // version des fichiers de chaque niveau (.glb ; image d'éclairage)
+const UG_BAKE = { m1: 'v1', m2: 'v5' }, UG_LM = { m1: 'v1', m2: 'v2' };   // version des fichiers de chaque niveau (.glb ; image d'éclairage)
 const UG_EXPO = { '-1': 1.55, '-2': 1.9 };   // exposition de l'éclairage précalculé, par niveau
 const ugB = { '-1': null, '-2': null };
 // variateur du −2 (boutons à côté de l'ascenseur) : niveau gardé sur le téléphone
