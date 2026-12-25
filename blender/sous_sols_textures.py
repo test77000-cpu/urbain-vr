@@ -439,7 +439,7 @@ def _lisse(P, n=10):
     out.append(P[-1]); return out
 
 
-def traits_main(R, mot, x0, y0, hauteur, penche=.25, jeu=1.0, lie=False, maladroit=0.):
+def traits_main(R, mot, x0, y0, hauteur, penche=.25, jeu=1.0, lie=False, maladroit=0., point_i=False):
     """lettres d'un mot écrit à la main : chaque lettre penchée, tournée, décalée et de taille un peu différente ;
     renvoie des traits (listes de points) en pixels et la largeur totale. lie=True : lettres attachées (signature)"""
     traits, x = [], x0
@@ -458,6 +458,10 @@ def traits_main(R, mot, x0, y0, hauteur, penche=.25, jeu=1.0, lie=False, maladro
             if lie and traits and s is S[0]: pts = [traits[-1][-1]] + pts   # la plume ne se lève pas
             if maladroit: pts = _maladroit(R, pts, h * maladroit, traits)
             traits.append(pts)
+        if c == 'I' and point_i:   # point sur le i : une petite tache ronde au-dessus (tirages à part : les autres lettres ne changent pas)
+            r2 = random.Random(int(x)); tx, ty = min(traits[-1], key=lambda p: p[1])
+            px, py = tx + h * (penche * .25 + r2.uniform(-.04, .08)), ty - h * r2.uniform(.26, .34)
+            traits.append([(px, py), (px + h * r2.uniform(.02, .05), py + h * r2.uniform(-.02, .03))])
         x += w + hauteur * R.uniform(.08, .2)
     return traits, x - x0
 
@@ -566,7 +570,7 @@ def fresque(G, w=2048, h=512):
     im = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     for _ in range(40): G.R.uniform(0, 1); G.R.uniform(0, 1); G.R.uniform(0, 1); G.R.choice(TAGCOLS)   # (tirages de l'ancien fond : mêmes lettres)
     # lettrage « LES OUBLIÉS » peint à la main : ombre portée en volume, contour, remplissage, reflets
-    R = G.R; tr, _ = traits_main(R, 'LES OUBLIÉS', 0, 0, 300, penche=.12, jeu=1.35, maladroit=.13); tr, k = _cadre(tr, w, h, 70)
+    R = G.R; tr, _ = traits_main(R, 'LES OUBLIÉS', 0, 0, 300, penche=.12, jeu=1.35, maladroit=.13, point_i=True); tr, k = _cadre(tr, w, h, 70)
     e = 46 * k
     # contour mal tenu (épaisseur qui varie beaucoup, ombre décalée d'un geste), remplissage inégal, quelques reflets seulement
     im = peindre(im, [[(x + 12 * k, y + 10 * k) for (x, y) in t] for t in tr], (20, 10, 30, 200), e + 18 * k, R, pression=.5)
