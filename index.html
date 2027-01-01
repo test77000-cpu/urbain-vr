@@ -54,7 +54,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la ville…</p>
 <main id="menu">
   <h1>Quartier <span>VR</span></h1>
-  <p class="small" id="ver">Version 92 · les habitants bougent bras et jambes dans le casque</p>
+  <p class="small" id="ver">Version 93 · du monde là où vous allez</p>
   <p class="lead">Un carrefour de 25 × 25 m à parcourir à pied, téléphone dans le casque : trois immeubles à deux étages, une tour de dix étages, deux ruelles pavées, des voitures qui circulent, des passants et une épicerie au rez-de-chaussée où l'on peut entrer.</p>
   <button id="go" class="primary" disabled>Entrer en VR – marcher pour de vrai</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -2536,13 +2536,40 @@ ROUTES.forEach((r, i) => {
     p.t = d; world.add(p.root); peds.push(p);
   }
 });
+{ // passants en plus (graine à part : le reste de la ville ne change pas) ; ils se répartissent ensuite autour de vous
+  const s0 = seed; seed = 4243;
+  for (let k = 0; k < 10; k++) { const p = makePerson(), r = ROUTES[k % 8]; p.route = r; p.seg = 0; p.t = 0; p.wait = 0; p.speed = 1.1 + rnd() * .45; world.add(p.root); peds.push(p); }
+  seed = s0;
+}
+// là où vous allez, il y a du monde : un passant trop loin (et hors de votre vue) réapparaît sur un trottoir à 9-26 m de vous,
+// hors de votre champ de vision, et de préférence marchant dans votre direction
+const _spS = new THREE.Sphere(new V3(), 1.2);
+function spawnNear(p) {
+  if (elev < -1) return false;   // sous terre : personne dans les rues
+  const segLen = (r, j) => Math.hypot(r[j + 1][0] - r[j][0], r[j + 1][1] - r[j][1]);
+  let best = null, bs = -1e9;
+  for (let n = 0; n < 40; n++) {
+    const r = ROUTES[Math.floor(Math.random() * ROUTES.length)], j = Math.floor(Math.random() * (r.length - 1)), L = segLen(r, j);
+    if (L < 1) continue;
+    const t = Math.random() * L, dx = (r[j + 1][0] - r[j][0]) / L, dz = (r[j + 1][1] - r[j][1]) / L, x = r[j][0] + dx * t, z = r[j][1] + dz * t;
+    const d = Math.hypot(x - headMap.x, z - headMap.z); if (d < 9 || d > 26 || onRoad(x, z)) continue;
+    _spS.center.set(x, .9, z); world.localToWorld(_spS.center); if (poseFr.intersectsSphere(_spS)) continue;   // vous le verriez apparaître
+    if (peds.some(q => q !== p && Math.hypot(q.root.position.x - x, q.root.position.z - z) < 2)) continue;
+    const toward = -((x - headMap.x) * dx + (z - headMap.z) * dz) / d, sc = toward * 2 - Math.abs(d - 16) * .05 + Math.random() * .5;
+    if (sc > bs) { bs = sc; best = [r, j, t]; }
+  }
+  if (!best) return false;
+  [p.route, p.seg, p.t] = best; p.off = 0; p.wait = 0; p.hold = 0; p.v = p.speed * .8; p.act = null; p.yaw = null; p.mdx = p.mdz = undefined; p.phone.visible = false;
+  return true;
+}
+let spawnT = 0;
 // téléphone dans la main droite (caché sauf pendant un appel ou un message)
 const phoneG = new THREE.BoxGeometry(.072, .145, .011), phoneM = new THREE.MeshLambertMaterial({ color: 0x1a1c20 }), screenM = new THREE.MeshBasicMaterial({ color: 0x9cc8ff });
 function givePhone(P) {
   const g = new THREE.Group(), b = new THREE.Mesh(phoneG, phoneM), sc = new THREE.Mesh(new THREE.PlaneGeometry(.062, .125), screenM);
   sc.position.z = .006; g.add(b, sc); g.position.set(0, -.3, .045); g.rotation.x = -.2; g.scale.setScalar(1 / P.k); g.visible = false; P.elb[1].add(g); P.phone = g;
 }
-for (const p of peds) { givePhone(p); p.yaw = null; p.act = null; p.actT = 0; p.cool = 8 + Math.random() * 30; p.swing = .8 + Math.random() * .4; }
+for (const p of peds) { givePhone(p); p.off = 0; p.v = 0; p.yaw = null; p.act = null; p.actT = 0; p.cool = 8 + Math.random() * 30; p.swing = .8 + Math.random() * .4; }
 // groupes qui discutent sur la place, et personnes assises sur les bancs (graine à part : la ville ne change pas)
 /* ---------- −3 : les deux coéquipiers (policiers) ----------
    Le « devant » est l'axe des piliers le plus proche du regard. Quand vous arrivez à un pilier (à moins de 1,3 m), ils passent à la
@@ -2800,6 +2827,13 @@ function pedBase(p) {
   return [A[0] + dx * t, A[1] + dz * t, -dz, dx];
 }
 function updatePeds(dt) {
+  // un passant loin de vous et hors de vue à la fois (au plus ~6 par seconde) revient près de vous
+  if ((spawnT -= dt) <= 0) { spawnT = .15;
+    let far = null, fd = 32;
+    for (const p of peds) { const d = Math.hypot(p.root.position.x - headMap.x, p.root.position.z - headMap.z);
+      if (d > fd) { _spS.center.set(p.root.position.x, .9, p.root.position.z); world.localToWorld(_spS.center); if (!poseFr.intersectsSphere(_spS)) { fd = d; far = p; } } }
+    if (far) spawnNear(far);
+  }
   for (const p of peds) {
     const r = p.route, A = r[p.seg], Bp = r[p.seg + 1];
     const sl = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]), dx = (Bp[0] - A[0]) / sl, dz = (Bp[1] - A[1]) / sl, nx = -dz, nz = dx;
@@ -2839,7 +2873,7 @@ function updatePeds(dt) {
     if (p.t >= sl) {
       p.t -= sl; p.seg++;
       if (Bp[2]) { p.wait = Bp[2]; p.t = 0; }
-      if (p.seg >= r.length - 1) { p.seg = 0; p.t = 0; p.off = 0; }
+      if (p.seg >= r.length - 1 && !spawnNear(p)) { p.seg = 0; p.t = 0; p.off = 0; }   // bout du trajet : revient près de vous (sinon au départ)
     }
     const [sx, sz, snx, snz] = pedBase(p), x = sx + snx * p.off, z = sz + snz * p.off, ox = p.root.position.x, oz = p.root.position.z;
     p.root.position.set(x, 0, z);
@@ -4905,7 +4939,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { me, onCourseLvl, CRS, PLANK, RT, people, posePerson, poseView, setElev, lvl, mates, team, SHOPS, HOUSE, NAT, inNat, limG, updateLimits, calibrate, park: () => ({ gnd: +gnd.toFixed(3), turn, calOk, ahead: mode === 'xr' ? realAhead(headM) : null }), parkH, PARK, TURNS, rotWorld, calInv, updateTurn, setCal: v => { calOk = v; }, teleport, mapRoof, roofSpot, AMB, solids, peds, idlers, lock, LANES, amb: () => ({ on: AMB.on, ctx: actx && actx.state, g: AMB.on ? { city: +AMB.city.g.gain.value.toFixed(3), wind: +AMB.wind.g.gain.value.toFixed(3), vent: +AMB.vent.g.gain.value.toFixed(3), fire: +AMB.fire.g.gain.value.toFixed(3), wet: +AMB.wet.gain.value.toFixed(2), bus: +AMB.bus.gain.value.toFixed(2) } : null, next: Object.fromEntries(Object.entries(AMB.next).map(([k, v]) => [k, +(v - actx.currentTime).toFixed(1)])) }), veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { peds, me, onCourseLvl, CRS, PLANK, RT, people, posePerson, poseView, setElev, lvl, mates, team, SHOPS, HOUSE, NAT, inNat, limG, updateLimits, calibrate, park: () => ({ gnd: +gnd.toFixed(3), turn, calOk, ahead: mode === 'xr' ? realAhead(headM) : null }), parkH, PARK, TURNS, rotWorld, calInv, updateTurn, setCal: v => { calOk = v; }, teleport, mapRoof, roofSpot, AMB, solids, peds, idlers, lock, LANES, amb: () => ({ on: AMB.on, ctx: actx && actx.state, g: AMB.on ? { city: +AMB.city.g.gain.value.toFixed(3), wind: +AMB.wind.g.gain.value.toFixed(3), vent: +AMB.vent.g.gain.value.toFixed(3), fire: +AMB.fire.g.gain.value.toFixed(3), wet: +AMB.wet.gain.value.toFixed(2), bus: +AMB.bus.gain.value.toFixed(2) } : null, next: Object.fromEntries(Object.entries(AMB.next).map(([k, v]) => [k, +(v - actx.currentTime).toFixed(1)])) }), veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
