@@ -54,7 +54,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la ville…</p>
 <main id="menu">
   <h1>Quartier <span>VR</span></h1>
-  <p class="small" id="ver">Version 90 · point sur le i de « Les oubliés »</p>
+  <p class="small" id="ver">Version 91 · vos pieds visibles sur la planche et le parcours aérien</p>
   <p class="lead">Un carrefour de 25 × 25 m à parcourir à pied, téléphone dans le casque : trois immeubles à deux étages, une tour de dix étages, deux ruelles pavées, des voitures qui circulent, des passants et une épicerie au rez-de-chaussée où l'on peut entrer.</p>
   <button id="go" class="primary" disabled>Entrer en VR – marcher pour de vrai</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -3699,7 +3699,7 @@ function updateUI(headMatrix, dt) {
     return;
   }
   // panneau : apparaît quand on regarde nettement vers le bas, disparaît quand on relève la tête
-  if (!uiShown && !talkUI.visible && _uf.y < -.55) {
+  if (!uiShown && !talkUI.visible && !me.g.visible && _uf.y < -.55) {   // (sur la planche et le parcours : on regarde ses pieds, pas de menu)
     uiShown = ipdUI.visible = true; const yaw = Math.atan2(_uf.x, _uf.z);
     ipdUI.position.copy(_uh).add(_ut.set(Math.sin(yaw) * .5, -.55, Math.cos(yaw) * .5)); ipdUI.lookAt(_uh);
   } else if (uiShown && _uf.y > -.3) uiShown = ipdUI.visible = false;
@@ -3992,6 +3992,51 @@ const onGang = (x, z, m = 0) => x > GANG.x0 - .5 && x < GANG.x1 + .6 && z > GANG
 const onRoofTop = (x, z) => x > CAP.x0 && x < CAP.x1 && z > CAP.z0 && z < CAP.z1;
 const towerVoid = () => (elev > 1 && !onRoofLvl() && !onCourseLvl() && !fall && !heli.riding && !inTowerXZ(headMap.x, headMap.z, -.3)) || (inCabXZ(headMap.x, headMap.z) && Math.abs(el.y - elev) > .6)
   || (inCabXZ(headMap.x, headMap.z) && el.st === 'moving' && el.y < -.02 && el.y > -1.75);   // la cabine traverse le sol de la rue
+/* ---------- vos jambes et vos pieds : visibles en baissant la tête sur la planche et sur le parcours aérien ----------
+   Le corps est sous la tête (un peu en arrière), tourné comme le regard dès que celui-ci s'en écarte de plus de 40° ou que vous marchez ;
+   les pas suivent la distance parcourue (jambe qui passe devant, genou plié, pied qui se soulève). */
+const me = (() => {
+  const trou = lam(0x323b4c), cuir = lam(0x17171a), sem = lam(0x2e2b28), g = new THREE.Group(); g.visible = false;
+  const legs = [-1, 1].map(s => {
+    const hip = new THREE.Group(); hip.position.set(s * .1, .9, 0); g.add(hip);
+    const th = new THREE.Mesh(new THREE.CylinderGeometry(.078, .064, .46, 12).translate(0, -.22, 0), trou); hip.add(th);
+    const kn = new THREE.Group(); kn.position.y = -.45; hip.add(kn);
+    kn.add(new THREE.Mesh(new THREE.CylinderGeometry(.062, .066, .42, 12).translate(0, -.2, 0), trou));
+    const an = new THREE.Group(); an.position.y = -.4; kn.add(an);
+    const shoe = mergeGeometries([RBX(.1, .032, .27, .014).translate(0, -.469, .045), new THREE.SphereGeometry(.05, 14, 10).scale(1, .9, 2.5).translate(0, -.43, .05),
+      new THREE.CylinderGeometry(.048, .052, .07, 12).translate(0, -.42, -.03)].map(q => q.toNonIndexed ? q.toNonIndexed() : q));
+    const sh = new THREE.Mesh(shoe, cuir); sh.position.y = .4; an.add(sh);
+    const so = new THREE.Mesh(RBX(.104, .014, .275, .006).translate(0, -.478, .045), sem); so.position.y = .4; an.add(so);
+    return { hip, kn, an };
+  });
+  world.add(g);
+  return { g, legs, yaw: null, ph: 0, v: 0, last: null };
+})();
+const _mq = new THREE.Quaternion(), _mv = new V3();
+function updateFeet(headMat, dt) {
+  const plank = onRoofLvl() && onPlank(headMap.x, headMap.z, .35), on = !fall && !heli.riding && !drv.riding && (plank || onCourseLvl());
+  me.g.visible = on; if (!on) { me.last = null; return; }
+  // regard, dans le repère du plan
+  const e = headMat.elements; _mv.set(-e[8], 0, -e[10]).applyQuaternion(_mq.copy(world.quaternion).invert());
+  const n = Math.hypot(_mv.x, _mv.z), look = n > .05 ? Math.atan2(_mv.x, _mv.z) : (me.yaw ?? 0);
+  const sp = me.last ? Math.hypot(headMap.x - me.last.x, headMap.z - me.last.z) / Math.max(dt, 1e-3) : 0;
+  me.v += (Math.min(sp, 2) - me.v) * Math.min(1, dt * 6);
+  if (me.last) me.ph += Math.hypot(headMap.x - me.last.x, headMap.z - me.last.z) / .62 * Math.PI;   // un pas tous les 62 cm
+  me.last = { x: headMap.x, z: headMap.z };
+  if (me.yaw === null) me.yaw = look;
+  let d = look - me.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+  if (Math.abs(d) > .7 || me.v > .25) me.yaw += d * Math.min(1, dt * (me.v > .25 ? 3 : 5));   // le corps suit le regard
+  const y = (plank ? RT + .07 : elev) - .008;
+  me.g.position.set(headMap.x - Math.sin(me.yaw) * .16, y, headMap.z - Math.cos(me.yaw) * .16); me.g.rotation.y = me.yaw;
+  // pas
+  const a = Math.min(1, me.v / .9);
+  for (let k = 0; k < 2; k++) {
+    const u = me.ph + k * Math.PI, L = me.legs[k], sw = Math.sin(u) * .42 * a, lift = Math.max(0, -Math.cos(u)) * a;   // > 0 : jambe vers l'avant
+    L.hip.rotation.x = -sw; L.kn.rotation.x = .9 * lift * (sw > 0 ? 1 : .5); L.an.rotation.x = -L.hip.rotation.x - L.kn.rotation.x;
+    L.hip.position.y = .9;
+  }
+  me.g.position.y += a * .02 * Math.abs(Math.cos(me.ph));
+}
 // la chute : sur le toit, hors de la terrasse et de la planche (ou au bout de la planche) → on tombe jusqu'au sol
 let fall = null, valleeT = 0, valMsgT = 0;
 function thud() {
@@ -4796,7 +4841,7 @@ function xrFrame(frame, dt) {
     // tête en mouvement : la caméra voit mal le bras (image floue, profondeur en recalcul), on garde l'arme affichée
     if (gun.visible && headSpeed > .4) hands.R.camSeen = now;
   }
-  updateUI(headM, dt); updateTalk(headM, dt); updateElevUI(headM); updateHeli(headM, dt); updateDrive(headM, dt); updateDwell();
+  updateFeet(headM, dt); updateUI(headM, dt); updateTalk(headM, dt); updateElevUI(headM); updateHeli(headM, dt); updateDrive(headM, dt); updateDwell();
   if (handMode === 'off') { hands.L.g.visible = hands.R.g.visible = gun.visible = false; arms.forEach(A => A.g.visible = false); } else { updateHands(now, headM); updateGun(now, dt); }
   const target = valleeT ? 1 : lost ? .85 : insideSolid(headMap) || towerVoid() ? .75 : 0;
   fade += (target - fade) * Math.min(1, dt * 4);
@@ -4825,7 +4870,7 @@ renderer.setAnimationLoop((t, frame) => {
   headMap.copy(cam.position);
   updateWorld(dt);
   const now = performance.now();
-  if (mode === 'preview') { handMode = 'rest'; updateHands(now, cam.matrixWorld); updateGun(now, dt); updateUI(cam.matrixWorld, dt); updateTalk(cam.matrixWorld, dt); updateElevUI(cam.matrixWorld); updateHeli(cam.matrixWorld, dt); updateDrive(cam.matrixWorld, dt); updateDwell(); ctl.pos.y = S.eye + elev + gnd; }
+  if (mode === 'preview') { handMode = 'rest'; updateHands(now, cam.matrixWorld); updateGun(now, dt); updateFeet(cam.matrixWorld, dt); updateUI(cam.matrixWorld, dt); updateTalk(cam.matrixWorld, dt); updateElevUI(cam.matrixWorld); updateHeli(cam.matrixWorld, dt); updateDrive(cam.matrixWorld, dt); updateDwell(); ctl.pos.y = S.eye + elev + gnd; }
   else { hands.L.g.visible = hands.R.g.visible = gun.visible = ipdUI.visible = false; closeMap(); uiShown = false; if (talkUI.visible) tkHide(); arms.forEach(A => A.g.visible = false); }
   // à l'écran (menu, aperçu) : une seule image ; la vue gauche + droite est réservée au casque
   if (mapDirty) renderMap();
@@ -4858,7 +4903,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { people, posePerson, poseView, setElev, lvl, mates, team, SHOPS, HOUSE, NAT, inNat, limG, updateLimits, calibrate, park: () => ({ gnd: +gnd.toFixed(3), turn, calOk, ahead: mode === 'xr' ? realAhead(headM) : null }), parkH, PARK, TURNS, rotWorld, calInv, updateTurn, setCal: v => { calOk = v; }, teleport, mapRoof, roofSpot, AMB, solids, peds, idlers, lock, LANES, amb: () => ({ on: AMB.on, ctx: actx && actx.state, g: AMB.on ? { city: +AMB.city.g.gain.value.toFixed(3), wind: +AMB.wind.g.gain.value.toFixed(3), vent: +AMB.vent.g.gain.value.toFixed(3), fire: +AMB.fire.g.gain.value.toFixed(3), wet: +AMB.wet.gain.value.toFixed(2), bus: +AMB.bus.gain.value.toFixed(2) } : null, next: Object.fromEntries(Object.entries(AMB.next).map(([k, v]) => [k, +(v - actx.currentTime).toFixed(1)])) }), veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { me, onCourseLvl, CRS, PLANK, RT, people, posePerson, poseView, setElev, lvl, mates, team, SHOPS, HOUSE, NAT, inNat, limG, updateLimits, calibrate, park: () => ({ gnd: +gnd.toFixed(3), turn, calOk, ahead: mode === 'xr' ? realAhead(headM) : null }), parkH, PARK, TURNS, rotWorld, calInv, updateTurn, setCal: v => { calOk = v; }, teleport, mapRoof, roofSpot, AMB, solids, peds, idlers, lock, LANES, amb: () => ({ on: AMB.on, ctx: actx && actx.state, g: AMB.on ? { city: +AMB.city.g.gain.value.toFixed(3), wind: +AMB.wind.g.gain.value.toFixed(3), vent: +AMB.vent.g.gain.value.toFixed(3), fire: +AMB.fire.g.gain.value.toFixed(3), wet: +AMB.wet.gain.value.toFixed(2), bus: +AMB.bus.gain.value.toFixed(2) } : null, next: Object.fromEntries(Object.entries(AMB.next).map(([k, v]) => [k, +(v - actx.currentTime).toFixed(1)])) }), veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
