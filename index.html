@@ -54,7 +54,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la ville…</p>
 <main id="menu">
   <h1>Quartier <span>VR</span></h1>
-  <p class="small" id="ver">Version 91 · vos pieds visibles sur la planche et le parcours aérien</p>
+  <p class="small" id="ver">Version 92 · les habitants bougent bras et jambes dans le casque</p>
   <p class="lead">Un carrefour de 25 × 25 m à parcourir à pied, téléphone dans le casque : trois immeubles à deux étages, une tour de dix étages, deux ruelles pavées, des voitures qui circulent, des passants et une épicerie au rez-de-chaussée où l'on peut entrer.</p>
   <button id="go" class="primary" disabled>Entrer en VR – marcher pour de vrai</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -2465,7 +2465,9 @@ function dressPerson(P) {
 // pose : os du modèle = articulations du jeu (repère du personnage) × orientation de repos redressée
 const _mpq = Array.from({ length: 10 }, () => new _Q()), _mpv = new V3();
 let poseFrame = 0; const poseFr = new THREE.Frustum(), _poseM = new THREE.Matrix4(), _poseS = new THREE.Sphere(new V3(), 1.2);
-function poseView() { poseFrame++; _poseM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); poseFr.setFromProjectionMatrix(_poseM); }
+// champ de vision : celui de la tête (casque ou aperçu), en plus large que l'écran pour ne rien oublier au bord
+let poseHead = null; const _poseP = new THREE.PerspectiveCamera(120, 1.3, .1, 300).projectionMatrix, _poseI = new THREE.Matrix4();
+function poseView() { poseFrame++; _poseM.multiplyMatrices(_poseP, _poseI.copy(poseHead || cam.matrixWorld).invert()); poseFr.setFromProjectionMatrix(_poseM); }
 function posePerson(P, force) {
   const m = P.mp; if (!m) return;
   if (!force) {
@@ -4004,7 +4006,7 @@ const me = (() => {
     kn.add(new THREE.Mesh(new THREE.CylinderGeometry(.062, .066, .42, 12).translate(0, -.2, 0), trou));
     const an = new THREE.Group(); an.position.y = -.4; kn.add(an);
     const shoe = mergeGeometries([RBX(.1, .032, .27, .014).translate(0, -.469, .045), new THREE.SphereGeometry(.05, 14, 10).scale(1, .9, 2.5).translate(0, -.43, .05),
-      new THREE.CylinderGeometry(.048, .052, .07, 12).translate(0, -.42, -.03)].map(q => q.toNonIndexed ? q.toNonIndexed() : q));
+      new THREE.CylinderGeometry(.048, .052, .07, 12).translate(0, -.42, -.03)].map(q => q.index ? q.toNonIndexed() : q));
     const sh = new THREE.Mesh(shoe, cuir); sh.position.y = .4; an.add(sh);
     const so = new THREE.Mesh(RBX(.104, .014, .275, .006).translate(0, -.478, .045), sem); so.position.y = .4; an.add(so);
     return { hip, kn, an };
@@ -4832,7 +4834,7 @@ function xrFrame(frame, dt) {
   }
   _inv.copy(world.matrixWorld).invert();
   headMap.setFromMatrixPosition(headM).applyMatrix4(_inv);
-  updateWorld(dt);
+  poseHead = headM; updateWorld(dt);
   const now = performance.now();
   if (pose && camOnXR && S.pip) copyCamera(frame, pose);
   else if (S.pip && !camOnXR) setCamStatus('Chrome n\'a pas donné l\'accès à la caméra (fonction « camera-access » refusée ou non prise en charge).');
@@ -4868,7 +4870,7 @@ renderer.setAnimationLoop((t, frame) => {
   }
   cam.updateMatrixWorld();
   headMap.copy(cam.position);
-  updateWorld(dt);
+  poseHead = cam.matrixWorld; updateWorld(dt);
   const now = performance.now();
   if (mode === 'preview') { handMode = 'rest'; updateHands(now, cam.matrixWorld); updateGun(now, dt); updateFeet(cam.matrixWorld, dt); updateUI(cam.matrixWorld, dt); updateTalk(cam.matrixWorld, dt); updateElevUI(cam.matrixWorld); updateHeli(cam.matrixWorld, dt); updateDrive(cam.matrixWorld, dt); updateDwell(); ctl.pos.y = S.eye + elev + gnd; }
   else { hands.L.g.visible = hands.R.g.visible = gun.visible = ipdUI.visible = false; closeMap(); uiShown = false; if (talkUI.visible) tkHide(); arms.forEach(A => A.g.visible = false); }

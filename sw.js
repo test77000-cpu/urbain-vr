@@ -2,7 +2,7 @@
 // La page (index.html) est reprise sur le réseau quand il y en a (mises à jour), sinon depuis le téléphone ;
 // les autres fichiers (noms versionnés) viennent du téléphone dès qu'ils y sont.
 // v83.html : sauvegarde du jeu d'avant les personnages MPFB (garder les fichiers qu'elle utilise, dont personnages_v2.glb).
-const V = 'quartier-v91';
+const V = 'quartier-v92';
 const FILES = [
   './', 'index.html', 'v83.html', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png',
   'ville_v13.glb', 'ville_lumiere_v13.jpg', 'helico_v3.glb', 'mains_pistolet_v1.glb',
