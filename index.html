@@ -54,7 +54,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la ville…</p>
 <main id="menu">
   <h1>Quartier <span>VR</span></h1>
-  <p class="small" id="ver">Version 93 · du monde là où vous allez</p>
+  <p class="small" id="ver">Version 94 · passants qui ne se bloquent plus entre eux</p>
   <p class="lead">Un carrefour de 25 × 25 m à parcourir à pied, téléphone dans le casque : trois immeubles à deux étages, une tour de dix étages, deux ruelles pavées, des voitures qui circulent, des passants et une épicerie au rez-de-chaussée où l'on peut entrer.</p>
   <button id="go" class="primary" disabled>Entrer en VR – marcher pour de vrai</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -2785,10 +2785,14 @@ function updateCashier(dt) {
 }
 const onRoad = (x, z) => (Math.abs(x) < RD && Math.abs(z) < 90) || (Math.abs(z) < RD && Math.abs(x) < 90);
 function blocked(p, x, z, me) {
-  const r = .26 * me.k + .02;
-  for (const s of solids) if (s.y1 > .25 && x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) return true;
+  const r = .26 * me.k + .02, rs = .19 * me.k;   // contre un obstacle fixe (arbre, banc, façade), on passe en frôlant
+  for (const s of solids) if (s.y1 > .25 && x > s.x0 - rs && x < s.x1 + rs && z > s.z0 - rs && z < s.z1 + rs) return true;
   for (const s of dynSolids) if (x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) return true;
-  for (const o of peds) if (o !== me && Math.hypot(o.root.position.x - x, o.root.position.z - z) < .55) return true;
+  if (!(me.ghost > 0)) for (const o of peds) {   // seuls les passants devant soi gênent (pas celui qui marche à côté ou derrière)
+    if (o === me || Math.hypot(o.root.position.x - x, o.root.position.z - z) >= .55) continue;
+    if (me.dir && (o.root.position.x - me.root.position.x) * me.dir[0] + (o.root.position.z - me.root.position.z) * me.dir[1] < .15) continue;
+    return true;
+  }
   return Math.hypot(headMap.x - x, headMap.z - z) < .7;
 }
 // coudes et genoux pendant la marche : le genou plie quand la jambe revient vers l'avant, l'avant-bras accompagne le bras
@@ -2857,16 +2861,26 @@ function updatePeds(dt) {
     // vous êtes devant, sur son chemin : s'écarter tôt (vers le côté libre le plus proche) et ralentir un peu
     const ha = (headMap.x - bx) * dx + (headMap.z - bz) * dz, hl = (headMap.x - bx) * nx + (headMap.z - bz) * nz, youAhead = elev > -1 && elev < 1 && ha > 0 && ha < 4 && Math.abs(hl - p.off) < 1.1;
     if (youAhead && ha < 2.2) go *= .75;
+    // point à d mètres devant (décalé de o sur le côté), en suivant le trajet après le prochain coin
+    const C = r[p.seg + 2], ahead = (d, o) => {
+      if (d <= sl - p.t || !C) return [bx + dx * d + nx * o, bz + dz * d + nz * o];
+      const L2 = Math.hypot(C[0] - Bp[0], C[1] - Bp[1]) || 1, ex = (C[0] - Bp[0]) / L2, ez = (C[1] - Bp[1]) / L2, e = d - (sl - p.t);
+      return [Bp[0] + ex * e - ez * o, Bp[1] + ez * e + ex * o];
+    };
     if (go) {
       let best = null;
-      for (const o of [p.off, 0, .35, -.35, .7, -.7, 1, -1].sort((a, b) => (Math.abs(a) + .6 * Math.abs(a - p.off)) - (Math.abs(b) + .6 * Math.abs(b - p.off)))) {
+      for (const o of [p.off, 0, .2, -.2, .35, -.35, .5, -.5, .7, -.7, .85, -.85, 1, -1, 1.15, -1.15].sort((a, b) => (Math.abs(a) + .6 * Math.abs(a - p.off)) - (Math.abs(b) + .6 * Math.abs(b - p.off)))) {
         if (youAhead && Math.abs(o - hl) < .9) continue;
-        if (!blocked(p, bx + dx * .45 + nx * o, bz + dz * .45 + nz * o, p) && !blocked(p, bx + dx * .9 + nx * o, bz + dz * .9 + nz * o, p)) { best = o; break; }
+        if (!blocked(p, ...ahead(.45, o), p) && !blocked(p, ...ahead(.9, o), p)) { best = o; break; }
       }
-      if (best === null && youAhead) { for (const o of [p.off, 0, .35, -.35, .7, -.7]) if (!blocked(p, bx + dx * .45 + nx * o, bz + dz * .45 + nz * o, p)) { best = o; break; } }
+      if (best === null && youAhead) { for (const o of [p.off, 0, .35, -.35, .7, -.7]) if (!blocked(p, ...ahead(.45, o), p)) { best = o; break; } }
       if (best === null) p.hold = .6; else p.off += Math.max(-dt * 1.2, Math.min(dt * 1.2, best - p.off));
     }
     if (p.hold > 0) { p.hold -= dt; go = 0; }   // gêné : on attend un peu avant de repartir (pas d'arrêts-départs saccadés)
+    // bloqué depuis longtemps (face à face, ou coincés l'un contre l'autre) : on se faufile en frôlant l'autre
+    if (p.ghost > 0) p.ghost -= dt;
+    if (!p.act && !(p.wait > 0) && p.v < .05 && (p.hold > 0 || go === 0) && !(p.ghost > 0)) { p.stuck = (p.stuck || 0) + dt; if (p.stuck > 2 + (p.id % 5) * .3) { p.ghost = 1.6; p.stuck = 0; p.hold = 0; } }
+    else if (p.v > .3) p.stuck = 0;
     // accélération douce, freinage plus franc (on s'arrête avant de toucher)
     const dv = go - p.v; p.v += dv > 0 ? Math.min(dv, dt * (.6 + 1.2 * Math.min(1, dv))) : Math.max(dv, -dt * 3.2);
     p.t += p.v * dt;
@@ -4939,7 +4953,7 @@ async function exportNear() {
   let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }
-window.quartier = { peds, me, onCourseLvl, CRS, PLANK, RT, people, posePerson, poseView, setElev, lvl, mates, team, SHOPS, HOUSE, NAT, inNat, limG, updateLimits, calibrate, park: () => ({ gnd: +gnd.toFixed(3), turn, calOk, ahead: mode === 'xr' ? realAhead(headM) : null }), parkH, PARK, TURNS, rotWorld, calInv, updateTurn, setCal: v => { calOk = v; }, teleport, mapRoof, roofSpot, AMB, solids, peds, idlers, lock, LANES, amb: () => ({ on: AMB.on, ctx: actx && actx.state, g: AMB.on ? { city: +AMB.city.g.gain.value.toFixed(3), wind: +AMB.wind.g.gain.value.toFixed(3), vent: +AMB.vent.g.gain.value.toFixed(3), fire: +AMB.fire.g.gain.value.toFixed(3), wet: +AMB.wet.gain.value.toFixed(2), bus: +AMB.bus.gain.value.toFixed(2) } : null, next: Object.fromEntries(Object.entries(AMB.next).map(([k, v]) => [k, +(v - actx.currentTime).toFixed(1)])) }), veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
+window.quartier = { blocked, solids, dynSolids, peds, me, onCourseLvl, CRS, PLANK, RT, people, posePerson, poseView, setElev, lvl, mates, team, SHOPS, HOUSE, NAT, inNat, limG, updateLimits, calibrate, park: () => ({ gnd: +gnd.toFixed(3), turn, calOk, ahead: mode === 'xr' ? realAhead(headM) : null }), parkH, PARK, TURNS, rotWorld, calInv, updateTurn, setCal: v => { calOk = v; }, teleport, mapRoof, roofSpot, AMB, solids, peds, idlers, lock, LANES, amb: () => ({ on: AMB.on, ctx: actx && actx.state, g: AMB.on ? { city: +AMB.city.g.gain.value.toFixed(3), wind: +AMB.wind.g.gain.value.toFixed(3), vent: +AMB.vent.g.gain.value.toFixed(3), fire: +AMB.fire.g.gain.value.toFixed(3), wet: +AMB.wet.gain.value.toFixed(2), bus: +AMB.bus.gain.value.toFixed(2) } : null, next: Object.fromEntries(Object.entries(AMB.next).map(([k, v]) => [k, +(v - actx.currentTime).toFixed(1)])) }), veil: () => [insideSolid(headMap), towerVoid(), +fade.toFixed(2), headMap.y.toFixed(2)], scene, dim: () => ({ i: ugDimI, k: ugDim(), lm: ugB[-2] && ugB[-2].lit.find(m => m.lightMap)?.lightMapIntensity }), ugSetDim, course: () => ({ elev: +elev.toFixed(2), on: onCourseLvl(), fall: !!fall, HB, RT }), CRS, ug: () => ({ baked: [!!ugB[-1], !!ugB[-2]], l: ugLevel(), elev, n1: ugSolids[-1].length, n2: ugSolids[-2].length, vis: [UGG[-1].visible, UGG[-2].visible] }), elGo, dwell: () => ({ t: dw.t === 'map' ? 'map' : dw.t ? 'btn' : null, k: +dw.k.toFixed(2), lock: dw.lock }), drv, myCars, cars, carBoard, ENV, balconyFolk, balconySpots, facades, fall: () => fall, heli: () => ({ st: heli.st, riding: heli.riding, go: heli.go, x: +heli.x.toFixed(2), y: +heli.y.toFixed(2), z: +heli.z.toFixed(2), ui: hUI.visible ? hKey : '', hover: hBtns.indexOf(hHover) }), hBtn: i => hBtns[i], el: () => ({ st: el.st, y: +el.y.toFixed(2), floor: el.floor, door: +el.door.toFixed(2), elev: +elev.toFixed(2), hover: elHover ? elBtns.indexOf(elHover) : -1 }), elBtn: i => elBtns[i], talk: () => ({ state: tkState, visible: talkUI.visible, hover: tkBtns.indexOf(tkHover), btns: tkBtns, cs: cs.st, counter: cs.counter.length, pos: cashier.root.position }), ctl, S, exportNear, isBaked: () => baked, hand: { REST, REST_OFF, decals, GRIP }, btn: i => uiBtns[i], cam, mapPt: (x, z) => mapPlane.localToWorld(toMap(x, z, new V3())), ui: () => ({ panel: ipdUI.visible, map: mapUI.visible, hover: uiHover && uiHover.children[0] ? uiBtns.indexOf(uiHover) : (uiHover === mapClose ? 'fermer' : null), aim: mapAim }), dbg: () => ({ cars: cars.map(c => +c.v.toFixed(1)), peds: peds.map(p => +p.v.toFixed(1)), lock: lock.axis, hit: dynSolids.some((a, i) => dynSolids.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)), pedHit: peds.some(p => dynSolids.some(s => p.root.position.x > s.x0 && p.root.position.x < s.x1 && p.root.position.z > s.z0 && p.root.position.z < s.z1)) }) };
 
 // Détection du support WebXR
 (async () => {
